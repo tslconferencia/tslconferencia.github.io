@@ -322,7 +322,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 
 <div id="toast"></div>
 
-<script src="config.js?v=19"></script>
+<script src="config.js?v=20"></script>
 <script>
 (() => {
 "use strict";
@@ -332,7 +332,7 @@ const AUDIO_RE = /\.(mp3|m4a|m4b|aac|ogg|oga|opus|wav|flac|webm)$/i;
 const IMG_RE = /\.(jpe?g|png|webp|gif)$/i;
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const load = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } };
-const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} if ((k === "favs" || k === "lists") && window.onListsSaved) onListsSaved(k); };
 const fmt = s => {
   if (!isFinite(s) || s < 0) s = 0;
   s = Math.floor(s);
@@ -409,6 +409,92 @@ function addToList(l, t) {
   if (l.tracks.includes(t.id)) { toast(`Ya está en “${l.name}”`); return; }
   l.tracks.push(t.id); save("lists", lists); toast(`Agregada a “${l.name}”`); rerenderSoft();
 }
+
+// ================= sincronizar Favoritos y playlists entre aparatos =================
+// Solo en los aparatos que tienen la llave de GitHub. Se guardan en el repositorio, en una rama aparte
+// ("datos") para no hacer recompilar la página con cada corazón.
+const SYNC_BRANCH = "datos", SYNC_PATH = "sync/listas.json";
+let favT = load("favT", null);                     // id → momento (positivo = favorita, negativo = quitada)
+let listDel = load("listDel", {});                 // id de playlist borrada → momento
+let listSnap = {};
+if (!favT) { favT = {}; const n = Date.now(); favs.forEach((id, i) => favT[id] = n - i); localStorage.setItem("favT", JSON.stringify(favT)); }
+const snapLists = () => { listSnap = {}; lists.forEach(l => listSnap[l.id] = JSON.stringify([l.name, l.tracks])); };
+snapLists();
+window.onListsSaved = k => {
+  const now = Date.now();
+  if (k === "favs") {
+    const set = new Set(favs);
+    favs.forEach((id, i) => { if (!(favT[id] > 0)) favT[id] = now - i; });
+    for (const id in favT) if (favT[id] > 0 && !set.has(id)) favT[id] = -now;
+    localStorage.setItem("favT", JSON.stringify(favT));
+  } else {
+    const ids = new Set(lists.map(l => l.id));
+    lists.forEach(l => { if (listSnap[l.id] !== JSON.stringify([l.name, l.tracks])) l.at = now; });
+    for (const id in listSnap) if (!ids.has(id)) listDel[id] = now;
+    localStorage.setItem("lists", JSON.stringify(lists)); localStorage.setItem("listDel", JSON.stringify(listDel));
+    snapLists();
+  }
+  syncSoon();
+};
+function mergeSync(r) {
+  if (!r) return false;
+  const before = JSON.stringify([favs, lists]);
+  for (const id in r.favT || {}) if (!favT[id] || Math.abs(r.favT[id]) > Math.abs(favT[id])) favT[id] = r.favT[id];
+  for (const id in r.listDel || {}) listDel[id] = Math.max(listDel[id] || 0, r.listDel[id]);
+  const byId = {}; [...lists, ...(r.lists || [])].forEach(l => { if (!byId[l.id] || (l.at || 0) > (byId[l.id].at || 0)) byId[l.id] = l; });
+  lists = Object.values(byId).filter(l => !(listDel[l.id] >= (l.at || 0))).sort((a, b) => (b.created || parseInt(b.id, 36)) - (a.created || parseInt(a.id, 36)));
+  favs = Object.keys(favT).filter(id => favT[id] > 0).sort((a, b) => favT[b] - favT[a]);
+  localStorage.setItem("favT", JSON.stringify(favT)); localStorage.setItem("listDel", JSON.stringify(listDel));
+  localStorage.setItem("favs", JSON.stringify(favs)); localStorage.setItem("lists", JSON.stringify(lists));
+  snapLists();
+  return before !== JSON.stringify([favs, lists]);
+}
+const syncDoc = () => JSON.stringify({ v: 1, at: Date.now(), favT, listDel, lists }, null, 1);
+const ghH = () => ({ Authorization: `Bearer ${load("ghToken", "")}`, Accept: "application/vnd.github+json" });
+const syncUrl = () => `https://api.github.com/repos/${cfg.repo}/contents/${SYNC_PATH}`;
+async function syncGet() {
+  const r = await fetch(`${syncUrl()}?ref=${SYNC_BRANCH}`, { headers: ghH(), cache: "no-store" });
+  if (r.status === 404) return { sha: null, data: null, noBranch: /branch|ref/i.test(await r.text()) };
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  const j = await r.json();
+  const bin = atob(j.content.replace(/\n/g, "")); const bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
+  return { sha: j.sha, data: JSON.parse(new TextDecoder().decode(bytes)) };
+}
+async function ensureBranch() {
+  const H = ghH();
+  const g = await fetch(`https://api.github.com/repos/${cfg.repo}/git/ref/heads/${SYNC_BRANCH}`, { headers: H, cache: "no-store" });
+  if (g.ok) return;
+  const repo = await (await fetch(`https://api.github.com/repos/${cfg.repo}`, { headers: H })).json();
+  const main = await (await fetch(`https://api.github.com/repos/${cfg.repo}/git/ref/heads/${repo.default_branch || "main"}`, { headers: H })).json();
+  await fetch(`https://api.github.com/repos/${cfg.repo}/git/refs`, { method: "POST", headers: { ...H, "Content-Type": "application/json" }, body: JSON.stringify({ ref: `refs/heads/${SYNC_BRANCH}`, sha: main.object.sha }) });
+}
+let syncBusy = false, syncT = 0, syncDirty = load("syncDirty", false);
+function syncSoon() { syncDirty = true; save("syncDirty", true); clearTimeout(syncT); syncT = setTimeout(() => syncNow(), 4000); }
+async function syncNow() {
+  if (!isAdminSync() || syncBusy || !navigator.onLine) return;
+  syncBusy = true;
+  try {
+    for (let i = 0; i < 3; i++) {
+      let g = await syncGet();
+      if (g.noBranch) { await ensureBranch(); g = await syncGet(); }
+      const changed = mergeSync(g.data);
+      if (changed) rerenderSoft();
+      const remoteSame = g.data && JSON.stringify([g.data.favT, g.data.listDel, g.data.lists]) === JSON.stringify([favT, listDel, lists]);
+      if (remoteSame) { syncDirty = false; save("syncDirty", false); break; }
+      const bytes = new TextEncoder().encode(syncDoc()); let bin = ""; bytes.forEach(x => bin += String.fromCharCode(x));
+      const r = await fetch(syncUrl(), { method: "PUT", headers: { ...ghH(), "Content-Type": "application/json" },
+        body: JSON.stringify(Object.assign({ message: "Favoritos y playlists", content: btoa(bin), branch: SYNC_BRANCH }, g.sha ? { sha: g.sha } : {})) });
+      if (r.ok) { syncDirty = false; save("syncDirty", false); break; }
+      if (r.status !== 409 && r.status !== 422) throw new Error("HTTP " + r.status);   // otro aparato guardó al tiempo: vuelve a mezclar
+    }
+  } catch (e) { try { logp("sincronización falló: " + e.message); } catch {} }
+  syncBusy = false;
+}
+const isAdminSync = () => !!load("ghToken", "");
+document.addEventListener("visibilitychange", () => { if (!document.hidden) syncNow(); });
+addEventListener("online", () => syncNow());
+setInterval(() => { if (!document.hidden) syncNow(); }, 90000);
+
 let current = null, queue = [], qi = -1;
 let sleep = { mode: null, until: 0 };
 
@@ -708,6 +794,7 @@ const rerenderSoft = () => { const y = scrollY; route(); scrollTo(0, y); };
 // ================= reproductor =================
 const audio = new Audio();
 window.__player = audio;   // para el diagnóstico
+window.__app = { get favs() { return favs; }, get lists() { return lists; }, set lists(v) { lists = v; }, toggleFav, newList, trackById, colById, syncNow, save };
 audio.preload = "metadata";
 let pendingSeek = 0, lastSave = 0;
 let wantPlay = false;
@@ -1245,7 +1332,7 @@ function askToken(then) {
       const r = await fetch(`https://api.github.com/repos/${cfg.repo}`, { headers: { Authorization: `Bearer ${v}`, Accept: "application/vnd.github+json" } });
       const j = await r.json();
       if (!r.ok || !j.permissions || !j.permissions.push) throw new Error();
-      save("ghToken", v); close(); toast("Conectado con GitHub ✓"); then && then();
+      save("ghToken", v); close(); toast("Conectado con GitHub ✓ · Favoritos y playlists se sincronizan"); syncSoon(); then && then();
     } catch { toast("Esa llave no sirve para este repositorio. Revisa que tenga el permiso public_repo.", 6000); }
   };
   document.body.appendChild(bg);
@@ -1284,12 +1371,12 @@ async function start() {
   setSpeed(prefs.speed || 1);
   if (!/^[\w.-]+\/[\w.-]+$/.test(cfg.repo)) { renderSetup(); return; }
   if (library) {
-    route(); restoreLast(); probeDurations();
+    route(); restoreLast(); probeDurations(); setTimeout(syncNow, 1500);
     // actualiza en segundo plano si la lista guardada tiene más de 15 minutos
     if (Date.now() - (library.at || 0) > REFRESH_EVERY)
       refreshLibrary(true).then(() => { rerenderSoft(); probeDurations(); }).catch(() => {});
   } else {
-    try { await refreshLibrary(false); route(); restoreLast(); probeDurations(); }
+    try { await refreshLibrary(false); route(); restoreLast(); probeDurations(); setTimeout(syncNow, 1500); }
     catch (e) { renderError(e); }
   }
 }
