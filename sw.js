@@ -1,7 +1,7 @@
 // Guarda la "cáscara" de la app para que abra rápido. Los audios NO se guardan aquí.
-const VERSION = "v16";
+const VERSION = "v17";
 const COVERS = "portadas-v2";   // portadas de los álbumes (se conservan entre versiones)
-const SHELL = ["./", "./index.html", "./config.js?v=16", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png"];
+const SHELL = ["./", "./index.html", "./config.js?v=17", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));

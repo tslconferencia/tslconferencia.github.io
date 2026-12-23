@@ -18,7 +18,7 @@ p{color:#6f76b4;margin:0 0 14px}
 <h1>Diagnóstico de la app</h1>
 <p>Espera a que terminen todas las pruebas y toma una captura de pantalla.</p>
 <div id="out"></div>
-<script src="config.js?v=10"></script>
+<script src="config.js?v=17"></script>
 <script>
 (async () => {
 const C = window.APP_CONFIG || {};
@@ -68,6 +68,12 @@ if (a3 && isFinite(a3.duration)) await new Promise(res => { const to = setTimeou
 else r4(false, "no se pudo probar");
 
 const fin = document.createElement("p"); fin.textContent = "✔ Pruebas terminadas. Toma la captura."; out.appendChild(fin);
+
+// Registro de lo que pasó con el audio en este aparato (cortes, alarmas, recuperaciones)
+let log = []; try { log = JSON.parse(localStorage.getItem("playlog") || "[]"); } catch {}
+const r9 = row("Registro de reproducción en este aparato (últimos eventos)");
+r9(true, log.length ? log.slice(-25).reverse().join("\n") : "Todavía no hay eventos registrados.");
+document.querySelectorAll(".t small").forEach(s => s.style.whiteSpace = "pre-wrap");
 })();
 </script>
 </body>

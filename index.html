@@ -319,7 +319,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 
 <div id="toast"></div>
 
-<script src="config.js?v=16"></script>
+<script src="config.js?v=17"></script>
 <script>
 (() => {
 "use strict";
@@ -697,6 +697,7 @@ const rerenderSoft = () => { const y = scrollY; route(); scrollTo(0, y); };
 
 // ================= reproductor =================
 const audio = new Audio();
+window.__player = audio;   // para el diagnóstico
 audio.preload = "metadata";
 let pendingSeek = 0, lastSave = 0;
 let wantPlay = false;
@@ -710,17 +711,20 @@ function loadTrack(t, autoplay) {
   current = t;
   const p = progress[t.id];
   pendingSeek = !t.music && p && !p.done && p.t > 5 ? Math.max(0, p.t - 3) : 0;
-  wantPlay = !!autoplay;
+  wantPlay = !!autoplay; rec.tries = 0; rec.interrupted = 0; rec.lastT = 0; rec.lastMove = Date.now();
   audio.src = t.url;
   audio.playbackRate = rate();
   prefs.last = { id: t.id, queue: queue.map(x => x.id) }; save("prefs", prefs);
   updateNowPlaying();
-  if (autoplay) audio.play().catch(err => { if (err.name === "NotAllowedError") toast("Toca ▶ para reproducir"); });
+  if (autoplay) audio.play().catch(err => { if (err.name === "NotAllowedError") { wantPlay = false; toast("Toca ▶ para reproducir"); } });
   rerenderSoft();
 }
 function togglePlay() {
   if (!current) return;
-  if (audio.paused) { wantPlay = true; audio.play().catch(() => {}); } else { wantPlay = false; audio.pause(); }
+  if (audio.paused) {
+    wantPlay = true; rec.interrupted = 0; rec.resumedAt = 0;
+    audio.play().catch(() => recoverStream("al tocar play"));   // si el enlace venció mientras estaba en pausa
+  } else { wantPlay = false; rec.interrupted = 0; audio.pause(); }
 }
 function skip(sec) { if (!current) return; audio.currentTime = Math.max(0, Math.min((audio.duration || 1e9) - 1, audio.currentTime + sec)); }
 function next() { if (qi < queue.length - 1) { qi++; loadTrack(queue[qi], true); } else toast("Fin de la lista"); }
@@ -754,6 +758,7 @@ audio.addEventListener("timeupdate", () => {
   if (sleep.mode === "time" && Date.now() >= sleep.until) { clearSleep(); wantPlay = false; fadeOutPause(); }
 });
 audio.addEventListener("ended", () => {
+  rec.interrupted = 0;
   if (!current.music) {
     const p = progress[current.id] || {}; p.done = true; p.t = audio.duration; p.d = audio.duration; p.at = Date.now();
     progress[current.id] = p; save("progress", progress);
@@ -762,21 +767,65 @@ audio.addEventListener("ended", () => {
   if (lyr.open && lyr.mode !== "view") { syncPP(); return; }   // editando la letra: se queda en esta canción
   next();
 });
-let retried = false;
-audio.addEventListener("error", () => {
-  if (!current || !audio.src) return;
-  // un reintento automático por si fue un corte momentáneo de internet
-  if (!retried) {
-    retried = true;
-    const p = progress[current.id];
-    pendingSeek = audio.currentTime > 1 ? audio.currentTime : (p && !p.done && p.t > 5 ? Math.max(0, p.t - 3) : 0);
-    setTimeout(() => { audio.src = current.url; audio.playbackRate = rate(); if (wantPlay) audio.play().catch(() => {}); }, 1500);
-    return;
+// ================= reproducción resistente =================
+// GitHub entrega cada audio con un enlace temporal que vence a los pocos minutos. Si la reproducción se
+// corta (alarma, bloqueo, cambio de red), el navegador intenta seguir con el enlace vencido y se queda
+// callado. Aquí la app lo detecta y vuelve a pedir el audio, retomando en el mismo segundo.
+const plog = load("playlog", []);
+function logp(ev) {
+  plog.push(`${new Date().toLocaleString("es-CO")} · ${ev}${current ? " · " + current.name.slice(0, 40) : ""}`);
+  while (plog.length > 60) plog.shift();
+  save("playlog", plog);
+}
+let rec = { tries: 0, timer: null, lastT: 0, lastMove: Date.now(), interrupted: 0, resumeTries: 0, resumedAt: 0 };
+function recoverStream(why) {
+  if (!current || !wantPlay) return;
+  if (rec.tries >= 40) { logp("sin recuperar: " + why); syncPP(); toast("Se perdió la conexión. Toca ▶ para continuar.", 6000); return; }
+  rec.tries++;
+  const t = audio.currentTime > 1 ? audio.currentTime : (rec.lastT || pendingSeek || 0);
+  logp(`recuperando (${why}) intento ${rec.tries} en ${fmt(t)}`);
+  clearTimeout(rec.timer);
+  rec.timer = setTimeout(() => {
+    if (!current || !wantPlay) return;
+    pendingSeek = t;
+    audio.src = current.url;               // vuelve a pedir el enlace (GitHub da uno nuevo)
+    audio.load();
+    audio.playbackRate = rate();
+    audio.play().catch(() => {});
+  }, Math.min(10000, rec.tries === 1 ? 300 : 1500 * rec.tries));
+}
+audio.addEventListener("error", () => { if (current && audio.src) recoverStream("error de red"); });
+audio.addEventListener("playing", () => { rec.tries = 0; rec.lastMove = Date.now(); syncPP(); });
+audio.addEventListener("timeupdate", () => { if (audio.currentTime !== rec.lastT) { rec.lastT = audio.currentTime; rec.lastMove = Date.now(); } });
+audio.addEventListener("waiting", () => { rec.lastMove = Math.min(rec.lastMove, Date.now()); });
+addEventListener("online", () => { if (wantPlay && audio.paused) { logp("volvió internet"); recoverStream("volvió internet"); } });
+
+// Pausa que NO pidió el usuario (alarma, llamada, notificación): intenta seguir sola.
+// Si otra app de música toma el sonido de forma continua, la app se hace a un lado y no pelea.
+audio.addEventListener("pause", () => {
+  if (!wantPlay || audio.ended || !current) return;
+  if (rec.resumedAt && Date.now() - rec.resumedAt < 5000) {            // la volvieron a pausar enseguida: hay otra app sonando
+    logp("otra app tiene el sonido: se detiene"); wantPlay = false; rec.interrupted = 0; syncPP(); return;
   }
-  syncPP();
-  toast("No se pudo reproducir este audio. Revisa tu conexión a internet y vuelve a intentarlo.", 7000);
+  rec.interrupted = Date.now(); rec.resumeTries = 0;
+  logp(document.hidden ? "interrumpida con pantalla bloqueada" : "interrumpida");
 });
-audio.addEventListener("playing", () => { retried = false; });
+setInterval(() => {
+  if (!current || !wantPlay) return;
+  const now = Date.now();
+  // 1) se quedó cargando sin avanzar
+  if (!audio.paused && !audio.ended && now - rec.lastMove > 12000) { rec.lastMove = now; recoverStream("audio detenido"); return; }
+  // 2) la pausó el sistema: reintenta a los 4 s, 15 s, 45 s y 90 s
+  if (audio.paused && rec.interrupted) {
+    const waits = [4000, 15000, 45000, 90000];
+    if (rec.resumeTries >= waits.length) { logp("no se pudo reanudar sola"); rec.interrupted = 0; wantPlay = false; syncPP(); return; }
+    if (now - rec.interrupted >= waits[rec.resumeTries]) {
+      rec.resumeTries++; rec.resumedAt = now;
+      logp("reanudando sola (" + rec.resumeTries + ")");
+      audio.play().then(() => { rec.interrupted = 0; }).catch(() => recoverStream("reanudar tras interrupción"));
+    }
+  }
+}, 2000);
 document.addEventListener("visibilitychange", () => { if (document.hidden) saveProgress(true); });
 addEventListener("pagehide", () => saveProgress(true));
 
@@ -847,7 +896,8 @@ function setMediaState() {
 }
 if ("mediaSession" in navigator) {
   const ms = navigator.mediaSession, h = (a, f) => { try { ms.setActionHandler(a, f); } catch {} };
-  h("play", () => { wantPlay = true; audio.play(); }); h("pause", () => { wantPlay = false; audio.pause(); });
+  h("play", () => { wantPlay = true; rec.interrupted = 0; audio.play().catch(() => recoverStream("play desde la pantalla de bloqueo")); });
+  h("pause", () => { wantPlay = false; rec.interrupted = 0; audio.pause(); });
   h("seekbackward", e => skip(-(e.seekOffset || 15))); h("seekforward", e => skip(e.seekOffset || 30));
   h("previoustrack", prev); h("nexttrack", next);
   h("seekto", e => { audio.currentTime = e.seekTime; setMediaState(); });
