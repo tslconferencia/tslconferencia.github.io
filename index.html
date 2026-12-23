@@ -325,7 +325,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 
 <div id="toast"></div>
 
-<script src="config.js?v=22"></script>
+<script src="config.js?v=23"></script>
 <script>
 (() => {
 "use strict";
@@ -518,6 +518,7 @@ function importFromHash() {
     toast(`Listo ✓ Se pasaron ${(d.favs || []).length} favoritas y ${(d.lists || []).length} playlist(s)`, 6000);
   } catch { toast("No se pudieron pasar los favoritos", 5000); }
   history.replaceState(null, "", location.pathname + "#/");
+  if (library) route();
 }
 
 let current = null, queue = [], qi = -1;
@@ -608,8 +609,41 @@ function pumpProbe() {
 }
 
 // ================= índices =================
+// ===== Álbumes por tema: se arman solos con el número de cada canción ("Song.102_…" → 102) según las secciones del cancionero =====
+const THEMES = [
+  ["devocionales", "Devocionales", 1, 58], ["jesus", "Jesús el Cristo", 59, 88], ["madre-maria", "Madre María", 89, 115],
+  ["pascua", "Pascua", 116, 143], ["navidad", "Navidad", 144, 170], ["maha-chohan", "Maha Chohán", 171, 187],
+  ["chohanes", "Chohanes", 188, 278], ["angeles", "Ángeles y Arcángeles", 279, 344], ["elohim", "Elohim", 345, 390],
+  ["elementales", "Elementales", 391, 412], ["concejo-karmico", "Concejo Kármico", 413, 451], ["budas", "Budas y Bodhisattvas", 452, 511],
+  ["mensajeros", "Mensajeros", 512, 541], ["sanat-kumara", "Sanat Kumara y Venus", 542, 575], ["sol", "Sol", 576, 597],
+  ["ninos", "Niños", 598, 613], ["mantras", "Mantras y Bhajans", 614, 679], ["patrioticas", "Patrióticas y Libertad", 680, 849],
+  ["celebraciones", "Celebraciones", 850, 999]];
+const songNo = t => { const n = parseInt(hymnNum(t), 10); return isFinite(n) ? n : 0; };
+const musicTracks = () => library.collections.filter(c => c.music).flatMap(c => c.tracks);
+const byNo = (a, b) => songNo(a) - songNo(b) || hymnNum(a).localeCompare(hymnNum(b)) || a.name.localeCompare(b.name, "es");
+let myAlbums = load("myAlbums", []);   // álbumes propios: archivo albumes.json del repositorio
+fetch(`albumes.json?v=${Math.floor(Date.now() / 600000)}`, { cache: "no-cache" }).then(r => r.ok ? r.json() : null).then(j => {
+  if (!Array.isArray(j)) return;
+  myAlbums = j.filter(a => a && a.nombre && Array.isArray(a.canciones)); save("myAlbums", myAlbums);
+  if (library && /^#?\/?$/.test(location.hash)) rerenderSoft();
+}).catch(() => {});
+function themeCol(id) {
+  if (id.startsWith("t-")) {
+    const th = THEMES.find(x => x[0] === id.slice(2)); if (!th) return null;
+    const tracks = musicTracks().filter(t => { const n = songNo(t); return n >= th[2] && n <= th[3]; }).sort(byNo);
+    return { id, name: th[1], music: true, kind: "music", virt: "theme", cover: `portadas/${th[0]}.jpg`, tracks };
+  }
+  const a = myAlbums[+id.slice(2)]; if (!a) return null;
+  const want = a.canciones.map(x => String(x).toUpperCase().trim());
+  const all = musicTracks();
+  const tracks = want.flatMap(w => all.filter(t => hymnNum(t) === w || String(songNo(t)) === w).sort(byNo));
+  const slug = a.nombre.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  return { id, name: a.nombre, music: true, kind: "music", virt: "theme", cover: a.portada || `portadas/${slug}.jpg`, tracks: [...new Set(tracks)] };
+}
+
 function colById(id) {
   if (!library) return null;
+  if (id.startsWith("t-") || id.startsWith("u-")) return themeCol(id);
   if (id === "fav") return { id, name: "Favoritos", music: true, kind: "music", virt: "fav", cover: null, tracks: favs.map(trackById).filter(Boolean) };
   if (id.startsWith("pl-")) {
     const l = listById(id.slice(3)); if (!l) return null;
@@ -639,6 +673,10 @@ function coverHTML(col, cls = "") {
   if (col && col.virt === "pl") {
     const P = [["#d3e4f7","#e4dbf8"],["#d5ede4","#d3e4f7"],["#f3e8c6","#f6d9e6"],["#e4dbf8","#d5ede4"]][hash(col.list.id) % 4];
     return `<div class="cv vcov ${cls}" style="background:radial-gradient(circle at 30% 25%,#fff,transparent 60%),linear-gradient(150deg,${P[0]},${P[1]})"><i>${LIST_I}</i><span>${esc(col.name)}</span></div>`;
+  }
+  if (col && col.virt === "theme") {
+    const P = [["#f6d9e6","#dcd2f7"],["#f3e8c6","#d3e4f7"],["#d6eaf6","#e4dbf8"],["#d5ede4","#f3e8c6"],["#e4dbf8","#f6d9e6"]][hash(col.name) % 5];
+    return `<div class="cv vcov ${cls}" style="background:radial-gradient(circle at 30% 25%,#fff,transparent 60%),linear-gradient(150deg,${P[0]},${P[1]})"><span>${esc(col.name)}</span><img src="${esc(col.cover)}" alt="" decoding="async" onload="this.classList.add('ok')" onerror="if(!this.dataset.p&&/\\.jpg$/.test(this.src)){this.dataset.p=1;this.src=this.src.replace(/\\.jpg$/,'.png')}else this.remove()"></div>`;
   }
   const label = col ? colLabel(col) : "?";
   const P = ["#dcd2f7", "#d3e4f7", "#f6d9e6", "#f3e8c6", "#d5ede4", "#e4dbf8", "#d6eaf6"];
@@ -748,6 +786,8 @@ function renderHome() {
     html += `<h2>Música</h2><h3 class="sub">Mis listas</h3><div class="grid">` + mine.map(c =>
       `<button class="card" data-col="${c.id}">${coverHTML(c)}<b>${esc(c.name)}</b><small>${c.tracks.length} ${c.tracks.length === 1 ? "canción" : "canciones"}</small></button>`).join("")
       + `<button class="card newpl" id="newPl"><div class="cv"><span>＋</span></div><b>Nueva playlist</b><small>Créala y agrega canciones</small></button></div>`
+      + (myAlbums.length ? `<h3 class="sub">Mis álbumes</h3>` + grid(myAlbums.map((a, i) => colById("u-" + i)).filter(c => c && c.tracks.length)) : "")
+      + (() => { const th = THEMES.map(x => colById("t-" + x[0])).filter(c => c.tracks.length); return th.length ? `<h3 class="sub">Álbumes por tema</h3>` + grid(th) : ""; })()
       + `<h3 class="sub">Álbumes</h3>` + grid(music);
   }
   view.innerHTML = html;
@@ -1225,18 +1265,20 @@ function bindDl(c) {
 // (formato karaoke: "[01:23.45]línea"; sin tiempos se muestra como letra simple).
 const lyrBase = t => (t.file || t.name).replace(/\.[^.]+$/, "");
 const lyrMem = {}, lyrHas = {};
+const NOLYR = "[sin letra]";                                     // archivo con esto = "esta canción no lleva letra"
+const noMark = x => (x && x.trim() === NOLYR ? null : x);
 let bookP = null;   // letras del cancionero (letras/cancionero.json: número → letra), se carga una vez
 const loadBook = () => bookP || (bookP = fetch(`letras/cancionero.json?v=${Math.floor(Date.now() / 3600000)}`).then(r => r.ok ? r.json() : {}).catch(() => (bookP = null, {})));
 const hymnNum = t => { const m = /^(?:song|himno)[\s._-]*(\d{1,3}[A-Za-z]?)(?=[\s._-])/i.exec(t.file || ""); return m ? m[1].toUpperCase() : ""; };
 async function loadLyrics(t) {
   const b = lyrBase(t);
   const local = load("lyr:" + b, null);                       // recién guardada en este aparato
-  if (local && Date.now() - local.at < 20 * 60 * 1000) return local.text;
+  if (local && Date.now() - local.at < 20 * 60 * 1000) return noMark(local.text);
   const m = lyrMem[b];
-  if (m && (m.text || Date.now() - m.at < 30000)) return m.text;
+  if (m && (m.text || Date.now() - m.at < 30000)) return noMark(m.text);
   try {
     const r = await fetch(`letras/${encodeURIComponent(b)}.lrc?v=${Math.floor(Date.now() / 30000)}`, { cache: "no-cache" });
-    if (r.ok) { const text = await r.text(); lyrMem[b] = { text, at: Date.now() }; return text; }
+    if (r.ok) { const text = await r.text(); lyrMem[b] = { text, at: Date.now() }; return noMark(text); }
     // si no hay letra propia de esta grabación, se usa la del cancionero según el número ("Song.17_…" → himno-17)
     const num = hymnNum(t);
     if (num) {
@@ -1246,7 +1288,7 @@ async function loadLyrics(t) {
   } catch {}
   const text = local ? local.text : null;
   lyrMem[b] = { text, at: Date.now() };
-  return text;
+  return noMark(text);
 }
 // Solo quien tiene la llave de GitHub en su aparato puede agregar o editar letras
 const isAdmin = () => !!load("ghToken", "");
@@ -1388,6 +1430,16 @@ async function saveLyrics(text) {
 async function deleteLyrics() {
   const t = lyr.track, b = lyrBase(t);
   $("lyrFoot").innerHTML = `<span class="lyr-saving">Eliminando…</span>`;
+  const num = hymnNum(t);
+  if (num && (await loadBook())[num]) {          // letra del cancionero: se tapa con "[sin letra]"
+    try {
+      await ghPut(`letras/${b}.lrc`, NOLYR + "\n", `Quitar letra: ${t.name}`);
+      save("lyr:" + b, { text: NOLYR, at: Date.now() }); lyrMem[b] = { text: NOLYR, at: Date.now() }; lyrHas[t.id] = false;
+      toast("Letra eliminada ✓ Puedes agregar la correcta con «Agregar letra»", 5000);
+      showLyrics(null);
+    } catch (e) { toast("No se pudo eliminar (" + e.message + ")", 5000); showLyrics(await loadLyrics(t)); }
+    return;
+  }
   try {
     const tok = load("ghToken", "");
     const url = `https://api.github.com/repos/${cfg.repo}/contents/letras/${encodeURIComponent(b)}.lrc`;
@@ -1455,7 +1507,7 @@ addEventListener("keydown", e => {
 
 // búsqueda y rutas
 let qT; $("q").addEventListener("input", () => { clearTimeout(qT); qT = setTimeout(route, 150); });
-addEventListener("hashchange", () => { route(); scrollTo(0, 0); });
+addEventListener("hashchange", () => { if (/^#\/importar=/.test(location.hash)) importFromHash(); route(); scrollTo(0, 0); });
 $("btnRefresh").onclick = async () => {
   const before = library;
   try { await refreshLibrary(false); toast("Biblioteca actualizada"); route(); probeDurations(); }

@@ -1,9 +1,9 @@
 // Guarda la "cáscara" de la app para que abra rápido. Los audios NO se guardan aquí.
-const VERSION = "v23";
+const VERSION = "v24";
 const COVERS = "portadas-v3";    // v3: borra las portadas rotas que quedaron guardadas
 const PUENTE = "https://puente-conferencias.zenarmonix.workers.dev";
 const AUDIOS = "audios-v1";       // audios descargados para escuchar sin internet   // portadas de los álbumes (se conservan entre versiones)
-const SHELL = ["./", "./index.html", "./config.js?v=22", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png"];
+const SHELL = ["./", "./index.html", "./config.js?v=23", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
