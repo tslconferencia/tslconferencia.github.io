@@ -1,13 +1,14 @@
 // Guarda la "cáscara" de la app para que abra rápido. Los audios NO se guardan aquí.
-const VERSION = "v17";
-const COVERS = "portadas-v2";   // portadas de los álbumes (se conservan entre versiones)
-const SHELL = ["./", "./index.html", "./config.js?v=17", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png"];
+const VERSION = "v18";
+const COVERS = "portadas-v2";
+const AUDIOS = "audios-v1";       // audios descargados para escuchar sin internet   // portadas de los álbumes (se conservan entre versiones)
+const SHELL = ["./", "./index.html", "./config.js?v=18", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", e => {
-  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== VERSION && k !== COVERS).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== VERSION && k !== COVERS && k !== AUDIOS).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
 self.addEventListener("fetch", e => {
   const url = new URL(e.request.url);
@@ -29,6 +30,11 @@ self.addEventListener("fetch", e => {
     }));
     return;
   }
+  // Audios descargados: ./_offline/?u=<enlace>. Se sirven desde lo guardado, por partes (para poder adelantar).
+  if (url.origin === location.origin && url.pathname.endsWith("/_offline/")) {
+    e.respondWith(offline(e.request, url.searchParams.get("u")));
+    return;
+  }
   if (e.request.method !== "GET" || url.origin !== location.origin) return; // los audios van directo
   // Primero la red (para ver siempre la última versión); si no hay red, lo guardado.
   e.respondWith(
@@ -39,3 +45,18 @@ self.addEventListener("fetch", e => {
     }).catch(() => caches.match(e.request).then(r => r || caches.match("./index.html")))
   );
 });
+
+async function offline(req, u) {
+  const c = await caches.open(AUDIOS);
+  const hit = await c.match(u);
+  if (!hit) return fetch(u, { mode: "no-cors" }).catch(() => new Response("", { status: 504 }));
+  const blob = await hit.blob(), size = blob.size;
+  const type = hit.headers.get("Content-Type") || "audio/mpeg";
+  const m = /bytes=(\d*)-(\d*)/.exec(req.headers.get("Range") || "");
+  if (!m) return new Response(blob, { status: 200, headers: { "Content-Type": type, "Content-Length": String(size), "Accept-Ranges": "bytes" } });
+  let start = m[1] === "" ? Math.max(0, size - +m[2]) : +m[1];
+  let end = m[1] === "" || m[2] === "" ? size - 1 : Math.min(+m[2], size - 1);
+  if (start >= size) return new Response(null, { status: 416, headers: { "Content-Range": `bytes */${size}` } });
+  return new Response(blob.slice(start, end + 1), { status: 206, headers: {
+    "Content-Type": type, "Content-Length": String(end - start + 1), "Content-Range": `bytes ${start}-${end}/${size}`, "Accept-Ranges": "bytes" } });
+}

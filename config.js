@@ -11,4 +11,7 @@ window.APP_CONFIG = {
   // OPCIONAL: otro repositorio donde TODOS los Releases son álbumes de música.
   // Déjalo vacío si no lo usas. Ejemplo: MUSICA_REPO: "honArevalo855/musica",
   MUSICA_REPO: "",
+
+  // Puente de Cloudflare para descargar y escuchar sin internet
+  PUENTE: "https://puente-conferencias.zenarmonix.workers.dev",
 };

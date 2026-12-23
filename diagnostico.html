@@ -18,7 +18,7 @@ p{color:#6f76b4;margin:0 0 14px}
 <h1>Diagnóstico de la app</h1>
 <p>Espera a que terminen todas las pruebas y toma una captura de pantalla.</p>
 <div id="out"></div>
-<script src="config.js?v=17"></script>
+<script src="config.js?v=18"></script>
 <script>
 (async () => {
 const C = window.APP_CONFIG || {};
@@ -66,6 +66,20 @@ if (a3 && isFinite(a3.duration)) await new Promise(res => { const to = setTimeou
   a3.onerror = () => { clearTimeout(to); r4(false, "error al saltar"); res(); };
   a3.currentTime = a3.duration / 2; });
 else r4(false, "no se pudo probar");
+
+// 5. Puente de Cloudflare (para descargar y escuchar sin internet)
+const r5 = row("5. Puente de Cloudflare (descargas)");
+const bridge = String(C.PUENTE || "").replace(/\/+$/, "");
+if (!bridge) r5(false, "No hay PUENTE en config.js");
+else if (!audio) r5(false, "no hay audio para probar");
+else {
+  try {
+    const t0 = Date.now();
+    const r = await fetch(`${bridge}/?u=${encodeURIComponent(audio.browser_download_url)}`, { headers: { Range: "bytes=0-65535" } });
+    const b = await r.arrayBuffer();
+    r5(r.ok || r.status === 206, `estado ${r.status} · ${b.byteLength} bytes en ${Date.now() - t0} ms · ${bridge}`);
+  } catch (e) { r5(false, e.message + " · " + bridge); }
+}
 
 const fin = document.createElement("p"); fin.textContent = "✔ Pruebas terminadas. Toma la captura."; out.appendChild(fin);
 

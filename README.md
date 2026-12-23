@@ -49,3 +49,6 @@ Notas:
 - GitHub permite 60 consultas de la lista por hora desde cada conexión. La app guarda la lista en el aparato, así que el uso normal no se acerca a ese límite.
 - Cada archivo puede pesar hasta 2 GB.
 - El repositorio es público: cualquiera que tenga el enlace puede escuchar los audios. Compártelo solo con tu familia.
+
+## Escuchar sin internet
+En cualquier colección, Favoritos o playlist toca **Descargar**. Los audios se descargan a través del puente gratuito de Cloudflare (`PUENTE` en `config.js`) y quedan guardados en ese aparato. Las canciones descargadas muestran ⬇︎. Sin internet, la app reproduce solo esas.
