@@ -64,7 +64,8 @@ h2{font-size:22px;margin:30px 0 14px;color:var(--ink)}
 /* ---------- portadas ---------- */
 .cv{position:relative;display:grid;place-items:center;overflow:hidden;flex-shrink:0;font-family:var(--serif);color:rgba(44,47,91,.55)}
 .cv img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .45s ease}
-.cv img.ok{opacity:1}
+.cv img.ok{opacity:1}.cv img.now{transition:none}
+#fullCv{touch-action:pan-y;cursor:grab;user-select:none;-webkit-user-select:none;will-change:transform}#fullCv img{pointer-events:none;-webkit-user-drag:none}
 
 /* ---------- colecciones ---------- */
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:30px 24px}
@@ -687,8 +688,20 @@ function coverHTML(col, cls = "") {
 }
 function setCover(el, col) {
   const tmp = document.createElement("div"); tmp.innerHTML = coverHTML(col);
-  const src = tmp.firstChild;
-  el.style.cssText = src.style.cssText; el.innerHTML = src.innerHTML;
+  const src = tmp.firstChild, ni = src.querySelector("img"), oi = el.querySelector("img");
+  const keep = el.style.transform, keepO = el.style.opacity, keepT = el.style.transition;
+  const put = instant => {
+    el.style.cssText = src.style.cssText; el.style.transform = keep; el.style.opacity = keepO; el.style.transition = keepT;
+    el.innerHTML = src.innerHTML;
+    const im = el.querySelector("img"); if (im && instant) im.classList.add("ok", "now");
+  };
+  if (ni && oi && oi.getAttribute("src") === ni.getAttribute("src") && oi.classList.contains("ok")) return;   // misma portada: no se toca
+  if (!ni) return put(false);
+  el.dataset.want = ni.getAttribute("src");
+  const pre = new Image(); pre.src = ni.getAttribute("src");
+  if (pre.complete && pre.naturalWidth) return put(true);
+  pre.onload = () => { if (el.dataset.want === pre.getAttribute("src")) put(true); };
+  pre.onerror = () => { if (el.dataset.want === pre.getAttribute("src")) put(false); };
 }
 
 // ================= vistas =================
@@ -877,6 +890,10 @@ class NativeAudio extends EventTarget {
   load() {}
   fire(n) { this.dispatchEvent(new Event(n)); }
   update(n) {
+    if (this.expect) {
+      if (n.id !== this.expect.id && Date.now() < this.expect.until) return;   // todavía es el estado viejo
+      this.expect = null;
+    }
     const o = this.s; this.s = n;
     if (n.id && n.id !== o.id) onNativeTrack(n.id);
     if (isFinite(n.dur) && n.dur > 0 && !(o.dur > 0 && o.id === n.id)) { this.fire("loadedmetadata"); this.fire("durationchange"); }
@@ -891,7 +908,9 @@ if (NAT) window.__natState = st => { st.dur = st.dur > 0 ? st.dur : NaN; audio.u
 const natItem = t => { const c = colById(t.col) || {}; return { id: t.id, url: t.url, title: t.name, artist: c.name || "", art: c.cover || "" }; };
 function onNativeTrack(id) {   // el teléfono pasó solo a la siguiente canción
   const t = trackById(id); if (!t || (current && current.id === t.id)) return;
-  current = t; const k = queue.findIndex(x => x.id === id); if (k >= 0) qi = k; else { queue = [t]; qi = 0; }
+  const k = queue.findIndex(x => x.id === id);
+  if (k < 0 && queue.length > 1) return;   // no es de esta lista: no se borra la lista
+  current = t; if (k >= 0) qi = k; else { queue = [t]; qi = 0; }
   prefs.last = { id: t.id, queue: queue.map(x => x.id) }; save("prefs", prefs);
   updateNowPlaying(); rerenderSoft(); if (lyr.open && lyr.mode === "view") openLyrics();
 }
@@ -915,6 +934,7 @@ function loadTrack(t, autoplay) {
   if (NAT) {
     const list = queue[qi] === t ? queue : [t], at = queue[qi] === t ? qi : 0;
     audio.s = Object.assign({}, audio.s, { id: t.id, pos: pendingSeek || 0, dur: NaN, pwr: !!autoplay });
+    audio.expect = { id: t.id, until: Date.now() + 4000 };
     NAT.setQueue(JSON.stringify({ items: list.map(natItem), index: at, pos: pendingSeek || 0, play: !!autoplay, rate: rate() }));
     pendingSeek = 0; autoplay = false;
   } else {
@@ -939,6 +959,38 @@ function next() {
   if (!navigator.onLine) while (k < queue.length && !isDl(queue[k])) k++;   // sin internet: solo las descargadas
   if (k < queue.length) { qi = k; loadTrack(queue[qi], true); } else toast(navigator.onLine ? "Fin de la lista" : "No hay más canciones descargadas en esta lista");
 }
+function prevTrack() { if (qi > 0) { qi--; loadTrack(queue[qi], true); } else audio.currentTime = 0; }
+(function swipeCover() {
+  const el = $("fullCv"); let x0 = 0, y0 = 0, dx = 0, t0 = 0, pid = null, lock = null, busy = false;
+  const spring = "transform .34s cubic-bezier(.2,.9,.25,1), opacity .34s ease";
+  el.addEventListener("pointerdown", e => { if (!current || busy) return; pid = e.pointerId; x0 = e.clientX; y0 = e.clientY; dx = 0; t0 = Date.now(); lock = null; el.style.transition = "none"; });
+  el.addEventListener("pointermove", e => {
+    if (e.pointerId !== pid) return;
+    const mx = e.clientX - x0, my = e.clientY - y0;
+    if (lock === null && Math.hypot(mx, my) > 8) { lock = Math.abs(mx) > Math.abs(my) ? "x" : "y"; if (lock === "x") try { el.setPointerCapture(pid); } catch {} }
+    if (lock !== "x") return;
+    const edge = (mx < 0 && qi >= queue.length - 1) || (mx > 0 && qi <= 0);
+    dx = edge ? mx / 3 : mx;   // al final de la lista se resiste
+    el.style.transform = `translateX(${dx}px) rotate(${dx / 45}deg)`;
+    el.style.opacity = String(1 - Math.min(Math.abs(dx) / (el.offsetWidth * 1.6), .5));
+  });
+  const end = e => {
+    if (e.pointerId !== pid) return; pid = null;
+    if (lock !== "x") { el.style.transition = ""; return; }
+    const w = el.offsetWidth, fast = Math.abs(dx) / Math.max(1, Date.now() - t0) > .45 && Math.abs(dx) > 35;
+    const dir = dx < 0 ? 1 : -1, can = dir > 0 ? qi < queue.length - 1 : qi > 0;
+    if (!(Math.abs(dx) > w * .25 || fast) || !can) { el.style.transition = spring; el.style.transform = ""; el.style.opacity = ""; if ((Math.abs(dx) > w * .25 || fast) && !can && dir > 0) toast("Fin de la lista"); return; }
+    busy = true;
+    el.style.transition = "transform .2s ease-in, opacity .2s ease-in";
+    el.style.transform = `translateX(${-dir * w * 1.15}px) rotate(${-dir * 7}deg)`; el.style.opacity = "0";
+    setTimeout(() => {
+      el.style.transition = "none"; el.style.transform = `translateX(${dir * w * .55}px)`; el.style.opacity = "0";
+      dir > 0 ? next() : prevTrack();
+      requestAnimationFrame(() => requestAnimationFrame(() => { el.style.transition = spring; el.style.transform = ""; el.style.opacity = ""; busy = false; }));
+    }, 200);
+  };
+  el.addEventListener("pointerup", end); el.addEventListener("pointercancel", end);
+})();
 function prev() {
   if (audio.currentTime > 10 || qi <= 0) { audio.currentTime = 0; return; }
   qi--; loadTrack(queue[qi], true);
