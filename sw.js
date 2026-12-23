@@ -1,5 +1,5 @@
 // Guarda la "cáscara" de la app para que abra rápido. Los audios NO se guardan aquí.
-const VERSION = "v18";
+const VERSION = "v19";
 const COVERS = "portadas-v2";
 const AUDIOS = "audios-v1";       // audios descargados para escuchar sin internet   // portadas de los álbumes (se conservan entre versiones)
 const SHELL = ["./", "./index.html", "./config.js?v=18", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png"];

@@ -322,7 +322,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 
 <div id="toast"></div>
 
-<script src="config.js?v=18"></script>
+<script src="config.js?v=19"></script>
 <script>
 (() => {
 "use strict";
@@ -752,6 +752,7 @@ function saveProgress(force) {
   const now = Date.now();
   if (!force && now - lastSave < 5000) return;
   lastSave = now;
+  if (prefs.last && prefs.last.id === current.id) { prefs.last.t = audio.currentTime; save("prefs", prefs); }   // para retomar donde iba al reabrir la app
   if (current.music) { durs[current.id] = audio.duration; save("durs", durs); return; }
   const p = progress[current.id] || {};
   p.t = audio.currentTime; p.d = audio.duration; p.at = now;
@@ -1298,7 +1299,9 @@ function restoreLast() {
   queue = (prefs.last.queue || []).map(trackById).filter(Boolean);
   if (!queue.length) queue = colById(t.col).tracks.slice();
   qi = queue.findIndex(x => x.id === t.id);
+  const t0 = +prefs.last.t || 0;
   loadTrack(t, false);
+  if (t0 > 3 && (t.music || !pendingSeek)) { pendingSeek = t0; prefs.last.t = t0; save("prefs", prefs); }
 }
 
 if (/[?&]admin\b/.test(location.search)) setTimeout(() => askToken(() => toast("Este aparato ya puede agregar y editar letras")), 600);
