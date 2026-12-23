@@ -248,6 +248,9 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
   #full h3{font-size:23px}
 }
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
+.apk{display:flex;align-items:center;gap:8px;margin:4px 0 18px;padding:12px 14px;border-radius:18px;background:linear-gradient(135deg,#f3effe,#eef6fb);box-shadow:0 6px 20px rgba(120,110,190,.10)}
+.apk a{flex:1;color:var(--ink);text-decoration:none;font-size:15px}.apk small{display:block;color:var(--ink2);font-size:12.5px;margin-top:2px;margin-left:26px}
+.apk button{border:0;background:none;color:var(--ink2);font-size:22px;padding:0 4px;cursor:pointer}
 </style>
 </head>
 <body>
@@ -322,7 +325,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 
 <div id="toast"></div>
 
-<script src="config.js?v=20"></script>
+<script src="config.js?v=22"></script>
 <script>
 (() => {
 "use strict";
@@ -494,6 +497,28 @@ const isAdminSync = () => !!load("ghToken", "");
 document.addEventListener("visibilitychange", () => { if (!document.hidden) syncNow(); });
 addEventListener("online", () => syncNow());
 setInterval(() => { if (!document.hidden) syncNow(); }, 90000);
+
+// Pasar favoritos, playlists y avances de Chrome a la app de Android (enlace conferencias://importar#…)
+function exportLink() {
+  const prog = {}; for (const id in progress) { const p = progress[id]; if (p && p.t > 5) prog[id] = { t: Math.round(p.t), d: Math.round(p.d || 0), done: !!p.done, at: p.at }; }
+  const data = JSON.stringify({ v: 1, favs, lists, prog });
+  return "conferencias://importar#" + btoa(unescape(encodeURIComponent(data))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+function importFromHash() {
+  const m = /^#\/importar=(.+)$/.exec(location.hash); if (!m) return;
+  try {
+    const b64 = m[1].replace(/-/g, "+").replace(/_/g, "/");
+    const d = JSON.parse(decodeURIComponent(escape(atob(b64 + "===".slice((b64.length + 3) % 4)))));
+    (d.favs || []).slice().reverse().forEach(id => { if (!favs.includes(id)) favs.unshift(id); });
+    save("favs", favs);
+    (d.lists || []).forEach(l => { const mine = lists.find(x => x.id === l.id); if (!mine) lists.push(l); else l.tracks.forEach(t => { if (!mine.tracks.includes(t)) mine.tracks.push(t); }); });
+    save("lists", lists);
+    for (const id in d.prog || {}) if (!progress[id] || (progress[id].at || 0) < (d.prog[id].at || 0)) progress[id] = d.prog[id];
+    save("progress", progress);
+    toast(`Listo ✓ Se pasaron ${(d.favs || []).length} favoritas y ${(d.lists || []).length} playlist(s)`, 6000);
+  } catch { toast("No se pudieron pasar los favoritos", 5000); }
+  history.replaceState(null, "", location.pathname + "#/");
+}
 
 let current = null, queue = [], qi = -1;
 let sleep = { mode: null, until: 0 };
@@ -697,6 +722,10 @@ function renderHome() {
     .sort((a, b) => b[1].at - a[1].at).slice(0, 12)
     .map(([id]) => trackById(id));
   let html = "";
+  // en celulares Android (fuera de la app): invitación a instalar la app que sigue sonando aunque se cierre
+  if (!NAT && /Android/i.test(navigator.userAgent) && !load("apkHide", false))
+    html += `<div class="apk"><a href="conferencias.apk" download>📱 <b>Instalar la app para Android</b><small>Sigue sonando aunque la cierres</small></a><button aria-label="Ocultar" data-apkx>×</button></div>`
+      + ((favs.length || lists.length) ? `<div class="apk apk2"><a href="${exportLink()}">♥ <b>Ya la instalé: pasar mis favoritos a la app</b><small>${favs.length} favoritas · ${lists.length} playlist(s)</small></a></div>` : "");
   if (inProg.length) {
     html += `<h2>Continuar escuchando</h2><div class="cont">` + inProg.map(t => {
       const p = progress[t.id], c = colById(t.col);
@@ -722,6 +751,7 @@ function renderHome() {
       + `<h3 class="sub">Álbumes</h3>` + grid(music);
   }
   view.innerHTML = html;
+  const ax = view.querySelector("[data-apkx]"); if (ax) ax.onclick = () => { save("apkHide", true); route(); };
   view.querySelectorAll(".ccard").forEach(b => b.onclick = () => {
     const t = trackById(b.dataset.id); playTrack(t, colById(t.col).tracks);
   });
@@ -792,7 +822,39 @@ function route() {
 const rerenderSoft = () => { const y = scrollY; route(); scrollTo(0, y); };
 
 // ================= reproductor =================
-const audio = new Audio();
+// Dentro de la app de Android el sonido lo maneja el teléfono (sigue sonando aunque se cierre la app).
+const NAT = window.AndroidPlayer || null;
+class NativeAudio extends EventTarget {
+  constructor() { super(); this.s = { pwr: false, playing: false, pos: 0, dur: NaN, id: "", st: 1, count: 0 }; this._rate = 1; this.volume = 1; this.preload = "metadata"; this._src = ""; }
+  get src() { return this._src; } set src(v) { this._src = v; }
+  get currentTime() { return this.s.pos; } set currentTime(v) { this.s.pos = v; NAT.seek(v); this.fire("timeupdate"); }
+  get duration() { return this.s.dur; }
+  get paused() { return !this.s.pwr; }
+  get ended() { return this.s.st === 4; }
+  get playbackRate() { return this._rate; } set playbackRate(v) { this._rate = v; NAT.setRate(v); }
+  play() { this.s.pwr = true; NAT.play(); this.fire("play"); return Promise.resolve(); }
+  pause() { this.s.pwr = false; NAT.pause(); this.fire("pause"); }
+  load() {}
+  fire(n) { this.dispatchEvent(new Event(n)); }
+  update(n) {
+    const o = this.s; this.s = n;
+    if (n.id && n.id !== o.id) onNativeTrack(n.id);
+    if (isFinite(n.dur) && n.dur > 0 && !(o.dur > 0 && o.id === n.id)) { this.fire("loadedmetadata"); this.fire("durationchange"); }
+    if (n.pwr !== o.pwr) this.fire(n.pwr ? "play" : "pause");
+    if (n.playing && !o.playing) this.fire("playing");
+    if (n.pos !== o.pos) this.fire("timeupdate");
+    if (n.st === 4 && o.st !== 4) this.fire("ended");
+  }
+}
+const audio = NAT ? new NativeAudio() : new Audio();
+if (NAT) window.__natState = st => { st.dur = st.dur > 0 ? st.dur : NaN; audio.update(st); };
+const natItem = t => { const c = colById(t.col) || {}; return { id: t.id, url: t.url, title: t.name, artist: c.name || "", art: c.cover || "" }; };
+function onNativeTrack(id) {   // el teléfono pasó solo a la siguiente canción
+  const t = trackById(id); if (!t || (current && current.id === t.id)) return;
+  current = t; const k = queue.findIndex(x => x.id === id); if (k >= 0) qi = k; else { queue = [t]; qi = 0; }
+  prefs.last = { id: t.id, queue: queue.map(x => x.id) }; save("prefs", prefs);
+  updateNowPlaying(); rerenderSoft(); if (lyr.open && lyr.mode === "view") openLyrics();
+}
 window.__player = audio;   // para el diagnóstico
 window.__app = { get favs() { return favs; }, get lists() { return lists; }, set lists(v) { lists = v; }, toggleFav, newList, trackById, colById, syncNow, save };
 audio.preload = "metadata";
@@ -810,8 +872,15 @@ function loadTrack(t, autoplay) {
   const p = progress[t.id];
   pendingSeek = !t.music && p && !p.done && p.t > 5 ? Math.max(0, p.t - 3) : 0;
   wantPlay = !!autoplay; rec.tries = 0; rec.interrupted = 0; rec.lastT = 0; rec.lastMove = Date.now();
-  audio.src = srcOf(t);
-  audio.playbackRate = rate();
+  if (NAT) {
+    const list = queue[qi] === t ? queue : [t], at = queue[qi] === t ? qi : 0;
+    audio.s = Object.assign({}, audio.s, { id: t.id, pos: pendingSeek || 0, dur: NaN, pwr: !!autoplay });
+    NAT.setQueue(JSON.stringify({ items: list.map(natItem), index: at, pos: pendingSeek || 0, play: !!autoplay, rate: rate() }));
+    pendingSeek = 0; autoplay = false;
+  } else {
+    audio.src = srcOf(t);
+    audio.playbackRate = rate();
+  }
   prefs.last = { id: t.id, queue: queue.map(x => x.id) }; save("prefs", prefs);
   updateNowPlaying();
   if (autoplay) audio.play().catch(err => { if (err.name === "NotAllowedError") { wantPlay = false; toast("Toca ▶ para reproducir"); } });
@@ -882,7 +951,7 @@ function logp(ev) {
 }
 let rec = { tries: 0, timer: null, lastT: 0, lastMove: Date.now(), interrupted: 0, resumeTries: 0, resumedAt: 0 };
 function recoverStream(why) {
-  if (!current || !wantPlay) return;
+  if (NAT || !current || !wantPlay) return;
   if (rec.tries >= 40) { logp("sin recuperar: " + why); syncPP(); toast("Se perdió la conexión. Toca ▶ para continuar.", 6000); return; }
   rec.tries++;
   const t = audio.currentTime > 1 ? audio.currentTime : (rec.lastT || pendingSeek || 0);
@@ -907,7 +976,7 @@ addEventListener("online", () => { if (wantPlay && audio.paused) { logp("volvió
 // Pausa que NO pidió el usuario (alarma, llamada, notificación): intenta seguir sola.
 // Si otra app de música toma el sonido de forma continua, la app se hace a un lado y no pelea.
 audio.addEventListener("pause", () => {
-  if (!wantPlay || audio.ended || !current) return;
+  if (NAT || !wantPlay || audio.ended || !current) return;
   if (rec.resumedAt && Date.now() - rec.resumedAt < 5000) {            // la volvieron a pausar enseguida: hay otra app sonando
     logp("otra app tiene el sonido: se detiene"); wantPlay = false; rec.interrupted = 0; syncPP(); return;
   }
@@ -915,7 +984,7 @@ audio.addEventListener("pause", () => {
   logp(document.hidden ? "interrumpida con pantalla bloqueada" : "interrumpida");
 });
 setInterval(() => {
-  if (!current || !wantPlay) return;
+  if (NAT || !current || !wantPlay) return;
   const now = Date.now();
   // 1) se quedó cargando sin avanzar
   if (!audio.paused && !audio.ended && now - rec.lastMove > 12000) { rec.lastMove = now; recoverStream("audio detenido"); return; }
@@ -1075,7 +1144,11 @@ let dl = load("dl", {});                        // id -> url de las canciones de
 const isDl = t => !!dl[t.id];
 const srcOf = t => isDl(t) ? `./_offline/?u=${encodeURIComponent(t.url)}` : t.url;
 let dlJob = null;                               // { colId, done, total }
+const natWait = {};
+window.__natDl = (url, ok, err) => { const f = natWait[url]; delete natWait[url]; f && f([ok, err]); };
+const natDownload = url => new Promise(res => { natWait[url] = res; NAT.download(url); });
 async function downloadTracks(tracks, colId) {
+  if (NAT) return downloadNative(tracks, colId);
   if (!cfg.bridge) { toast("Falta la dirección del puente (PUENTE en config.js)", 5000); return; }
   if (!("caches" in window)) { toast("Este navegador no permite descargar", 5000); return; }
   if (dlJob) { toast("Ya hay una descarga en curso"); return; }
@@ -1099,7 +1172,23 @@ async function downloadTracks(tracks, colId) {
   try { const est = await navigator.storage.estimate(); usado = ` · Ocupa ${(est.usage / 1048576).toFixed(0)} MB en este aparato`; } catch {}
   toast(fails ? `Descarga terminada con ${fails} error(es). Toca Descargar de nuevo para reintentar.` : `Listo: ya puedes escuchar sin internet ✓${usado}`, 6000);
 }
+async function downloadNative(tracks, colId) {
+  if (dlJob) { toast("Ya hay una descarga en curso"); return; }
+  const todo = tracks.filter(t => !isDl(t));
+  if (!todo.length) { toast("Ya está todo descargado ✓"); return; }
+  dlJob = { colId, done: 0, total: todo.length }; rerenderSoft();
+  let fails = 0;
+  for (const t of todo) {
+    const [ok, err] = await natDownload(t.url);
+    if (ok) { dl[t.id] = t.url; save("dl", dl); } else { fails++; logp("no se pudo descargar: " + t.name + " (" + err + ")"); }
+    dlJob.done++; rerenderSoft();
+  }
+  dlJob = null; rerenderSoft();
+  const mb = (NAT.downloadedBytes() / 1048576).toFixed(0);
+  toast(fails ? `Descarga terminada con ${fails} error(es). Toca Descargar de nuevo para reintentar.` : `Listo: ya puedes escuchar sin internet ✓ · Ocupa ${mb} MB en este aparato`, 6000);
+}
 async function removeDownloads(tracks) {
+  if (NAT) { for (const t of tracks) if (dl[t.id]) { NAT.removeDownload(dl[t.id]); delete dl[t.id]; } save("dl", dl); rerenderSoft(); toast("Descargas quitadas de este aparato"); return; }
   const c = await caches.open(AUDIOS);
   for (const t of tracks) { if (dl[t.id]) { await c.delete(dl[t.id]); delete dl[t.id]; } }
   save("dl", dl); rerenderSoft(); toast("Descargas quitadas de este aparato");
@@ -1107,13 +1196,14 @@ async function removeDownloads(tracks) {
 // Revisa al abrir que lo marcado como descargado siga guardado (el sistema puede borrar si falta espacio)
 (async () => {
   try {
+    if (NAT) { let ch = false; for (const id in dl) if (!NAT.isDownloaded(dl[id])) { delete dl[id]; ch = true; } if (ch) { save("dl", dl); rerenderSoft(); } return; }
     const c = await caches.open(AUDIOS); const keys = new Set((await c.keys()).map(r => r.url)); let changed = false;
     for (const id in dl) if (!keys.has(dl[id])) { delete dl[id]; changed = true; }
     if (changed) { save("dl", dl); rerenderSoft(); }
   } catch {}
 })();
 function dlButtons(c) {
-  if (!cfg.bridge || !c.tracks.length) return "";
+  if ((!cfg.bridge && !NAT) || !c.tracks.length) return "";
   if (dlJob && dlJob.colId === c.id) return `<button class="pill shuf" disabled>Descargando ${dlJob.done + 1} de ${dlJob.total}…</button>`;
   const n = c.tracks.filter(isDl).length;
   if (n === c.tracks.length) return `<button class="pill shuf dl-on" id="dlRemove">✓ Descargada · Quitar</button>`;
@@ -1135,6 +1225,9 @@ function bindDl(c) {
 // (formato karaoke: "[01:23.45]línea"; sin tiempos se muestra como letra simple).
 const lyrBase = t => (t.file || t.name).replace(/\.[^.]+$/, "");
 const lyrMem = {}, lyrHas = {};
+let bookP = null;   // letras del cancionero (letras/cancionero.json: número → letra), se carga una vez
+const loadBook = () => bookP || (bookP = fetch(`letras/cancionero.json?v=${Math.floor(Date.now() / 3600000)}`).then(r => r.ok ? r.json() : {}).catch(() => (bookP = null, {})));
+const hymnNum = t => { const m = /^(?:song|himno)[\s._-]*(\d{1,3}[A-Za-z]?)(?=[\s._-])/i.exec(t.file || ""); return m ? m[1].toUpperCase() : ""; };
 async function loadLyrics(t) {
   const b = lyrBase(t);
   const local = load("lyr:" + b, null);                       // recién guardada en este aparato
@@ -1144,6 +1237,12 @@ async function loadLyrics(t) {
   try {
     const r = await fetch(`letras/${encodeURIComponent(b)}.lrc?v=${Math.floor(Date.now() / 30000)}`, { cache: "no-cache" });
     if (r.ok) { const text = await r.text(); lyrMem[b] = { text, at: Date.now() }; return text; }
+    // si no hay letra propia de esta grabación, se usa la del cancionero según el número ("Song.17_…" → himno-17)
+    const num = hymnNum(t);
+    if (num) {
+      const book = await loadBook();
+      if (book[num]) { lyrMem[b] = { text: book[num], at: Date.now() }; return book[num]; }
+    }
   } catch {}
   const text = local ? local.text : null;
   lyrMem[b] = { text, at: Date.now() };
@@ -1179,7 +1278,7 @@ async function openLyrics() {
   showLyrics(txt);
 }
 function showLyrics(txt) {
-  lyr.mode = "view"; $("lyrFoot").classList.add("hidden");
+  lyr.mode = "view"; NAT && NAT.setPauseAtEnd(false); $("lyrFoot").classList.add("hidden");
   if (!txt || !txt.trim()) {
     $("lyrEdit").classList.add("hidden");
     $("lyrBody").innerHTML = `<div class="lyr-msg"><p>Esta canción todavía no tiene letra.</p>${isAdmin() ? `<button class="bigplay" id="lyrAdd">Agregar letra</button>` : ""}</div>`;
@@ -1216,14 +1315,14 @@ function syncLyrics(force) {
 }
 function closeLyrics(fromPop) {
   if (!lyr.open) return;
-  lyr.open = false; $("lyr").classList.remove("open"); $("lyr").setAttribute("aria-hidden", "true");
+  lyr.open = false; NAT && NAT.setPauseAtEnd(false); $("lyr").classList.remove("open"); $("lyr").setAttribute("aria-hidden", "true");
   setTimeout(() => $("lyr").classList.add("hidden"), 300);
   if (!fromPop && history.state && history.state.lyr) { ignorePop = true; history.back(); }
 }
 
 // ---- editor: pegar letra y sincronizar ----
 function startEditor(initial) {
-  lyr.mode = "edit"; $("lyrEdit").classList.add("hidden");
+  lyr.mode = "edit"; NAT && NAT.setPauseAtEnd(true); $("lyrEdit").classList.add("hidden");
   const plain = initial ? parseLyrics(initial).lines.map(l => l.text).join("\n") : "";
   $("lyrBody").innerHTML = `<div class="lyr-ed"><p class="lyr-for">Letra para: <b>${esc(lyr.track.name)}</b></p><p class="lyr-help">Pega aquí la letra, una línea por renglón. Deja un renglón vacío entre estrofas.</p>
     <textarea id="lyrTxt" placeholder="Pega la letra aquí…">${esc(plain)}</textarea></div>`;
@@ -1245,7 +1344,7 @@ async function openLyricsSwap() {
 }
 async function openLyricsAgain() { const t = await loadLyrics(lyr.track); showLyrics(t); }
 function startSync(lines) {
-  lyr.mode = "sync";
+  lyr.mode = "sync"; NAT && NAT.setPauseAtEnd(true);
   if (current !== lyr.track) toast(`Volviendo a “${lyr.track.name}” para sincronizar`, 3500);
   const sung = lines.map((text, i) => ({ text, i })).filter(l => l.text);
   const times = [];
@@ -1369,6 +1468,7 @@ $("btnRefresh").onclick = async () => {
 // ================= arranque =================
 async function start() {
   setSpeed(prefs.speed || 1);
+  importFromHash();
   if (!/^[\w.-]+\/[\w.-]+$/.test(cfg.repo)) { renderSetup(); return; }
   if (library) {
     route(); restoreLast(); probeDurations(); setTimeout(syncNow, 1500);
@@ -1381,7 +1481,15 @@ async function start() {
   }
 }
 function restoreLast() {
-  if (current || !prefs.last) return;
+  if (current) return;
+  if (NAT) {
+    let st = {}; try { st = JSON.parse(NAT.getState() || "{}"); } catch {}
+    if (st.count > 0 && st.id) {
+      queue = ((prefs.last && prefs.last.queue) || []).map(trackById).filter(Boolean);
+      window.__natState(st); return;
+    }
+  }
+  if (!prefs.last) return;
   const t = trackById(prefs.last.id); if (!t) return;
   queue = (prefs.last.queue || []).map(trackById).filter(Boolean);
   if (!queue.length) queue = colById(t.col).tracks.slice();
@@ -1392,6 +1500,8 @@ function restoreLast() {
 }
 
 if (/[?&]admin\b/.test(location.search)) setTimeout(() => askToken(() => toast("Este aparato ya puede agregar y editar letras")), 600);
+// En la app de Android no hay barra de dirección: 5 toques seguidos en el título abren lo mismo que ?admin
+{ let n = 0, t0 = 0; $("appTitle").addEventListener("click", () => { const now = Date.now(); n = now - t0 < 600 ? n + 1 : 1; t0 = now; if (n >= 5) { n = 0; askToken(() => toast("Este aparato ya puede agregar y editar letras")); } }); }
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
 start();
 })();

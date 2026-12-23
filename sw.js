@@ -1,8 +1,9 @@
 // Guarda la "cáscara" de la app para que abra rápido. Los audios NO se guardan aquí.
-const VERSION = "v21";
-const COVERS = "portadas-v2";
+const VERSION = "v23";
+const COVERS = "portadas-v3";    // v3: borra las portadas rotas que quedaron guardadas
+const PUENTE = "https://puente-conferencias.zenarmonix.workers.dev";
 const AUDIOS = "audios-v1";       // audios descargados para escuchar sin internet   // portadas de los álbumes (se conservan entre versiones)
-const SHELL = ["./", "./index.html", "./config.js?v=20", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png"];
+const SHELL = ["./", "./index.html", "./config.js?v=22", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -12,18 +13,28 @@ self.addEventListener("activate", e => {
 });
 self.addEventListener("fetch", e => {
   const url = new URL(e.request.url);
-  // Portadas (imágenes de los Releases): se muestran al instante desde lo guardado y se actualizan en segundo plano
+  // Portadas (imágenes de los Releases): se piden por el puente (así se sabe si llegaron bien) y se guardan.
+  // Antes se guardaban "a ciegas" y una portada que falló una vez quedaba rota; ahora solo se guarda una imagen real.
   if (e.request.method === "GET" && url.hostname === "github.com" && /\/releases\/download\/.+\.(jpe?g|png|webp|gif)$/i.test(url.pathname)) {
     e.respondWith(caches.open(COVERS).then(async c => {
       const key = e.request.url, mark = key + (key.includes("?") ? "&" : "?") + "guardada=1";
       const hit = await c.match(key);
       const fresh = async () => {
-        const r = await fetch(e.request);   // misma petición de la imagen (así el navegador la acepta)
-        if (r.type === "opaque" || r.ok) { await c.put(key, r.clone()); await c.put(mark, new Response(String(Date.now()))); }
-        return r;
+        try {
+          const r = await fetch(PUENTE + "/?u=" + encodeURIComponent(key), { cache: "no-store" });
+          if (r.ok) {
+            const blob = await r.blob();
+            if (blob.size > 2000) {
+              const type = /\.png$/i.test(key) ? "image/png" : /\.webp$/i.test(key) ? "image/webp" : /\.gif$/i.test(key) ? "image/gif" : "image/jpeg";
+              const good = new Response(blob, { headers: { "Content-Type": type } });
+              await c.put(key, good.clone()); await c.put(mark, new Response(String(Date.now())));
+              return good;
+            }
+          }
+        } catch {}
+        return fetch(e.request);   // si el puente falla: directo de GitHub, sin guardar
       };
-      if (!hit) return fresh().catch(() => Response.error());
-      // revisa si cambió la portada como máximo una vez cada 3 días (para no gastar datos)
+      if (!hit || hit.type === "opaque") return fresh().catch(() => fetch(e.request));
       const m = await c.match(mark), at = m ? +(await m.text()) : 0;
       if (Date.now() - at > 3 * 864e5) e.waitUntil(fresh().catch(() => {}));
       return hit;
