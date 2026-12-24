@@ -210,28 +210,33 @@ h3.sub{font-family:var(--sans);font-weight:500;font-size:13px;letter-spacing:.04
 #full.open{transform:none}
 #full .top{display:flex;align-items:center;justify-content:space-between;max-width:520px;width:100%;margin:0 auto}
 #full .top small{flex:1;text-align:center;color:var(--ink2);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 8px}
-#full .art{width:min(80vw,380px,44vh);aspect-ratio:1;margin:4.5vh auto 0;border-radius:22px;font-size:80px;box-shadow:0 36px 70px -34px rgba(60,50,130,.6)}
+#full .art{width:min(84vw,400px,45vh);aspect-ratio:1;margin:3.5vh auto 3vh;border-radius:22px;font-size:80px;box-shadow:0 36px 70px -34px rgba(60,50,130,.6)}
 .fwrap{width:100%;max-width:520px;margin:0 auto}
-#full h3{font-size:27px;line-height:1.2}
-#full .sub{color:var(--ink2);margin-top:6px;font-size:14.5px}
-.seek{margin:28px 0 6px}
+.acts{display:flex;align-items:center;gap:10px;margin-bottom:14px}.acts .sp{flex:1}
+.cbtn{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;color:var(--ink);background:rgba(255,255,255,.55);border:1.5px solid rgba(44,47,91,.75);transition:transform .15s,background .2s}
+.cbtn:active{transform:scale(.92)}.cbtn svg{width:21px;height:21px}
+.cbtn.heart{border-color:transparent;background:transparent}.cbtn.heart svg{width:27px;height:27px}.cbtn.heart.on{color:#c25f8c}
+.cbtn.heart.on svg{animation:pop .35s ease}@keyframes pop{40%{transform:scale(1.25)}}
+.tblock{text-align:center;margin:18px 4px 4px}
+#full h3{font-size:26px;line-height:1.22;letter-spacing:.005em;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#full h3.long{font-size:22px}#full h3.xlong{font-size:19px}
+#full .sub{color:var(--ink2);margin-top:8px;font-size:12px;font-weight:500;letter-spacing:.14em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.seek{margin:6px 0 0}
 input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:4px;border-radius:2px;margin:0;outline:none;
   background:linear-gradient(to right,#a996e6 0%,#9fc2ec var(--p,0%),var(--line) var(--p,0%))}
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:#fff;border:0;box-shadow:0 1px 6px rgba(60,50,130,.35)}
 input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:#fff;border:0;box-shadow:0 1px 6px rgba(60,50,130,.35)}
-.times{display:flex;justify-content:space-between;color:var(--ink2);font-size:12.5px;font-variant-numeric:tabular-nums;margin-top:10px}
-.ctrls{display:flex;align-items:center;justify-content:space-between;margin:18px 0 26px}
+.times{display:flex;justify-content:space-between;color:var(--ink2);font-size:12.5px;font-weight:500;font-variant-numeric:tabular-nums;margin:0 0 8px}
+.ctrls{display:flex;align-items:center;justify-content:space-between;margin:14px 0 22px}
 .ctrls .iconbtn{color:var(--ink);width:50px;height:50px;position:relative}
 .ctrls .iconbtn span{position:absolute;font-size:9.5px;font-weight:500;top:50%;left:50%;transform:translate(-50%,-40%)}
 .pp{width:76px;height:76px;border-radius:50%;display:grid;place-items:center;color:var(--ink);
   background:linear-gradient(135deg,#f6ecc9,var(--gold));box-shadow:0 18px 36px -16px rgba(190,160,80,.75)}
 .pp:active{transform:scale(.96)}
 .extras{display:flex;justify-content:center;gap:18px;flex-wrap:wrap}
-.lyrchip-wrap{display:flex;justify-content:center;height:46px;align-items:center;margin:8px 0 6px}
-.lyrchip{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 13px;border-radius:15px;font-size:12.5px;letter-spacing:.04em;color:#5a49a8;background:rgba(255,255,255,.7);border:1px solid #e2dbf8;backdrop-filter:blur(6px)}
-.trow{display:flex;align-items:center;gap:4px}.trow .tt{flex:1;min-width:0}
-.trow .iconbtn{width:44px;height:44px;color:var(--ink2);flex:none}
-#bFav.on{color:#c25f8c}#bFav svg{width:24px;height:24px}
+.lyrchip{display:inline-flex;align-items:center;gap:7px;height:36px;padding:0 15px 0 12px;border-radius:18px;font-size:13px;font-weight:500;letter-spacing:.03em;color:#4b3d99;background:rgba(255,255,255,.6);border:1.5px solid rgba(107,91,192,.35)}
+.lyrchip:active{transform:scale(.96)}
+.tr .s .no{font-weight:500;color:#7b6bc8;font-variant-numeric:tabular-nums}
 .ctrls .mode{color:var(--ink2);opacity:.55;width:42px}.ctrls .mode.on{opacity:1;color:#6b5bc0}
 .ctrls .mode.on::after{content:"";position:absolute;bottom:4px;left:50%;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:#6b5bc0}
 #repOne{position:absolute;top:7px;right:4px;font:600 9px/14px inherit;font-style:normal;width:14px;height:14px;border-radius:7px;background:#6b5bc0;color:#fff;display:none}
@@ -315,15 +320,16 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
     <span style="width:40px"></span>
   </div>
   <div class="cv art" id="fullCv"></div>
-  <div class="lyrchip-wrap"><button class="lyrchip hidden" id="bLyr"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Letra</button></div>
   <div class="fwrap">
-    <div class="trow">
-      <div class="tt"><h3 id="fullT"></h3><div class="sub" id="fullS"></div></div>
-      <button class="iconbtn" id="bFav" aria-label="Favorito"></button>
-      <button class="iconbtn" id="bMore" aria-label="Más opciones"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
+    <div class="acts">
+      <button class="lyrchip hidden" id="bLyr"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>Letra</span></button>
+      <span class="sp"></span>
+      <button class="cbtn" id="bMore" aria-label="Más opciones"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="6" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18" cy="12" r="1.6"/></svg></button>
+      <button class="cbtn heart" id="bFav" aria-label="Favorito"></button>
     </div>
-    <div class="seek"><input type="range" id="seek" min="0" max="1000" value="0" step="1" aria-label="Posición"></div>
     <div class="times"><span id="tCur">0:00</span><span id="tRem">-0:00</span></div>
+    <div class="seek"><input type="range" id="seek" min="0" max="1000" value="0" step="1" aria-label="Posición"></div>
+    <div class="tblock"><h3 id="fullT"></h3><div class="sub" id="fullS"></div></div>
     <div class="ctrls">
       <button class="iconbtn mode" id="bShuf" aria-label="Aleatorio"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg></button>
       <button class="iconbtn" id="bPrev" aria-label="Anterior"><svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
@@ -377,6 +383,7 @@ const fmtLong = s => { s = Math.round(s/60); if (s < 60) return `${s} min`; retu
 const cleanName = n => {
   let t = n.replace(/\.[^.]+$/, "").replace(/[._]+/g, " ").replace(/\s+/g, " ").trim();
   t = t.replace(/^\d{1,3}\s*[-–)]?\s+/, "");            // "01 - Título" → "Título"
+  const sm = t.match(/^song\s+\d{1,3}[a-z]?(?:\s+\d{1,3})*\s+(.+)$/i); if (sm) t = sm[1];   // "Song 17 Prayer…" → "Prayer…"
   return t ? t.charAt(0).toUpperCase() + t.slice(1) : n;
 };
 const leadNum = n => { const m = n.match(/^(\d{1,3})(?!\d)/); return m ? +m[1] : null; };
@@ -420,7 +427,7 @@ const IS_IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform
 // ================= estado =================
 let library = load("library", null);           // {collections:[...], at, repo}
 const libKey = () => [cfg.repo, ...cfg.musicRepos].join("|");
-const LIB_FMT = 3;
+const LIB_FMT = 4;
 if (library && (library.repo !== libKey() || library.fmt !== LIB_FMT)) library = null;   // cambiaron los repositorios en config.js
 let progress = load("progress", {});            // id -> {t, d, done, at}
 let durs = load("durs", {});                    // id -> duración en segundos
@@ -658,18 +665,23 @@ fetch(`albumes.json?v=${Math.floor(Date.now() / 600000)}`, { cache: "no-cache" }
   myAlbums = j.filter(a => a && a.nombre && Array.isArray(a.canciones)); save("myAlbums", myAlbums);
   if (library && /^#?\/?$/.test(location.hash)) rerenderSoft();
 }).catch(() => {});
+function withOrder(id, tracks) {
+  const o = prefs.orders && prefs.orders[id]; if (!o) return tracks;
+  const pos = new Map(o.map((x, i) => [x, i]));
+  return tracks.slice().sort((a, b) => (pos.has(a.id) ? pos.get(a.id) : 1e6) - (pos.has(b.id) ? pos.get(b.id) : 1e6));
+}
 function themeCol(id) {
   if (id.startsWith("t-")) {
     const th = THEMES.find(x => x[0] === id.slice(2)); if (!th) return null;
     const tracks = musicTracks().filter(t => { const n = songNo(t); return n >= th[2] && n <= th[3]; }).sort(byNo);
-    return { id, name: th[1], music: true, kind: "music", virt: "theme", cover: `portadas/${th[0]}.jpg`, tracks };
+    return { id, name: th[1], music: true, kind: "music", virt: "theme", cover: `portadas/${th[0]}.jpg`, tracks: withOrder(id, tracks) };
   }
   const a = myAlbums[+id.slice(2)]; if (!a) return null;
   const want = a.canciones.map(x => String(x).toUpperCase().trim());
   const all = musicTracks();
   const tracks = want.flatMap(w => all.filter(t => hymnNum(t) === w || String(songNo(t)) === w).sort(byNo));
   const slug = a.nombre.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-  return { id, name: a.nombre, music: true, kind: "music", virt: "theme", cover: a.portada || `portadas/${slug}.jpg`, tracks: [...new Set(tracks)] };
+  return { id, name: a.nombre, music: true, kind: "music", virt: "theme", cover: a.portada || `portadas/${slug}.jpg`, tracks: withOrder(id, [...new Set(tracks)]) };
 }
 
 function colById(id) {
@@ -771,17 +783,25 @@ function trackRow(t, i, showCol) {
   return `<li class="tr${playing ? " playing" : ""}" data-id="${t.id}">
     <span class="n">${playing ? "♪" : i + 1}</span>
     <div class="m"><div class="t">${esc(t.name)}</div>
-      <div class="s">${showCol && c ? `<span>${esc(colLabel(c))}</span>` : ""}${trackMeta(t)}</div></div>${acts}
+      <div class="s">${t.music && hymnNum(t) ? `<span class="no">Nº ${hymnNum(t)}</span>` : ""}${showCol && c ? `<span>${esc(colLabel(c))}</span>` : ""}${trackMeta(t)}</div></div>${acts}
   </li>`;
 }
 // Arrastrar canciones dentro de una playlist (mantén presionada la manija ≡ y muévela)
-function enableReorder(l) {
+function saveOrder(c, order) {
+  if (c.virt === "pl") { c.list.tracks = order; save("lists", lists); }
+  else if (c.virt === "fav") {             // el orden de Favoritos viaja también a tus otros aparatos
+    const now = Date.now(); order.forEach((id, i) => { favT[id] = now - i; });
+    localStorage.setItem("favT", JSON.stringify(favT)); favs = order.slice(); save("favs", favs);
+  } else { prefs.orders = prefs.orders || {}; prefs.orders[c.id] = order; save("prefs", prefs); }
+}
+function enableReorder(onSave) {
   const ul = view.querySelector("ul.tracks"); if (!ul) return;
   ul.querySelectorAll(".tr").forEach(li => li.insertAdjacentHTML("beforeend", `<span class="grip" aria-label="Mover">≡</span>`));
   ul.addEventListener("pointerdown", e => {
     const g = e.target.closest(".grip"); if (!g) return;
     e.preventDefault(); e.stopPropagation();
     const li = g.closest(".tr"), pid = e.pointerId, y0 = e.clientY, h = li.offsetHeight;
+    const startOrder = [...ul.querySelectorAll(".tr")].map(x => x.dataset.id).join();
     let moved = 0; li.classList.add("dragging");   // (los eventos se escuchan en la ventana: mover la fila en la lista suelta la "captura")
     const mv = ev => {
       if (ev.pointerId !== pid) return;
@@ -795,7 +815,7 @@ function enableReorder(l) {
       removeEventListener("pointermove", mv); removeEventListener("pointerup", up); removeEventListener("pointercancel", up);
       li.classList.remove("dragging"); li.style.transform = "";
       const order = [...ul.querySelectorAll(".tr")].map(x => x.dataset.id);
-      if (order.join() !== l.tracks.join()) { l.tracks = order; save("lists", lists); rerenderSoft(); }
+      if (order.join() !== startOrder) { onSave(order); rerenderSoft(); }
     };
     addEventListener("pointermove", mv); addEventListener("pointerup", up); addEventListener("pointercancel", up);
   });
@@ -910,7 +930,7 @@ function renderCollection(id) {
     playTrack(t, c.tracks); syncModes();
   };
   bindRows(c.tracks, c.virt === "pl" ? c.list : null);
-  if (c.virt === "pl" && c.tracks.length > 1) enableReorder(c.list);
+  if (c.virt && c.tracks.length > 1) enableReorder(order => saveOrder(c, order));   // Favoritos, playlists y álbumes armados (no los TSL)
   bindListEdit(c); bindDl(c);
 }
 function bindListEdit(c) {
@@ -925,7 +945,7 @@ function bindListEdit(c) {
 function renderSearch(q) {
   const nq = norm(q);
   const all = library.collections.flatMap(c => c.tracks);
-  const hits = all.filter(t => norm(t.name).includes(nq) || norm(colLabel(colById(t.col))).includes(nq));
+  const hits = all.filter(t => norm(t.name).includes(nq) || norm(colLabel(colById(t.col))).includes(nq) || (t.music && /^\d{1,3}[a-z]?$/.test(nq) && hymnNum(t).toLowerCase() === nq));
   // también busca dentro de las letras del cancionero (desde 4 letras)
   let lyrHits = [], snip = {};
   if (nq.length >= 4) {
@@ -1250,7 +1270,8 @@ function updateNowPlaying() {
   const c = colById(current.col);
   $("mini").classList.remove("hidden");
   $("miniT").textContent = current.name; $("miniS").textContent = c ? colLabel(c) : "";
-  $("fullT").textContent = current.name; $("fullS").textContent = c ? colLabel(c) : "";
+  $("fullT").textContent = current.name; $("fullS").textContent = (c ? colLabel(c) : "") + (current.music && hymnNum(current) ? `  ·  Nº ${hymnNum(current)}` : "");
+  $("fullT").className = current.name.length > 46 ? "xlong" : current.name.length > 28 ? "long" : "";
   $("fullCol").textContent = c ? colLabel(c) : "";
   setCover($("miniCv"), c); setCover($("fullCv"), c);
   $("full").style.setProperty("--tint", ["#e7e0fb","#dfebfa","#fae3ee","#f7eed4","#dff2ea"][hash(c ? colLabel(c) : "x") % 5]);
