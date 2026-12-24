@@ -117,9 +117,16 @@ h2 small{font-size:.6em;color:var(--ink2);margin-left:6px}
 .tr{display:flex;align-items:center;gap:16px;padding:16px 6px;border-bottom:1px solid var(--line);cursor:pointer;transition:background .2s}
 .tr:hover{background:rgba(255,255,255,.6)}
 .tr .n{width:22px;text-align:right;color:var(--ink3);font-size:14px;font-variant-numeric:tabular-nums}
-.tr .m{flex:1}
-.tr .t{font-size:15.5px;line-height:1.35}
-.tr .s{color:var(--ink2);font-size:13px;display:flex;gap:10px;align-items:center;margin-top:3px}
+.tr .m{flex:1;min-width:0}
+.tr .t{font-size:15.5px;line-height:1.32;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.tr .s{color:var(--ink2);font-size:12.5px;display:flex;align-items:center;margin-top:4px;white-space:nowrap;overflow:hidden;min-width:0}
+.tr .s > *{flex:none;white-space:nowrap}
+.tr .s > * + *::before{content:"·";margin:0 7px;color:var(--ink3);font-weight:400}
+.tr .s > .dlok{margin-right:6px}.tr .s > .dlok + *::before,.tr .s > .bar + *::before,.tr .s > .bar::before{content:none}
+.tr .s > .bar{margin-right:8px}
+.tr .s > .ell{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.tr{content-visibility:auto;contain-intrinsic-size:auto 76px}
+main.enter{animation:fadein .24s ease}@keyframes fadein{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 .tr.playing .t,.tr.playing .n{color:#7a64cf}
 .tr .done{color:#5aa58c}
 .tr .bar{width:64px;margin:0}
@@ -275,7 +282,10 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
   .hero{flex-direction:column;align-items:center;text-align:center;gap:20px;margin:10px 0 26px}
   .hero .cv{width:min(64vw,260px);height:auto;aspect-ratio:1}
   .hero h2{font-size:30px}
-  .tr{padding:15px 2px;gap:14px}
+  .tr{padding:14px 0;gap:10px}
+  .tr .n{width:18px;font-size:13px}
+  .tr .rbtn{width:36px;height:36px}.tr .rbtn + .rbtn{margin-left:-4px}
+  .grip{padding:8px 2px 8px 6px}
   #full h3{font-size:23px}
 }
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
@@ -384,6 +394,7 @@ const cleanName = n => {
   let t = n.replace(/\.[^.]+$/, "").replace(/[._]+/g, " ").replace(/\s+/g, " ").trim();
   t = t.replace(/^\d{1,3}\s*[-–)]?\s+/, "");            // "01 - Título" → "Título"
   const sm = t.match(/^song\s+\d{1,3}[a-z]?(?:\s+\d{1,3})*\s+(.+)$/i); if (sm) t = sm[1];   // "Song 17 Prayer…" → "Prayer…"
+  if (/^song\.of_/i.test(n)) t = t.replace(/^song of\s+/i, "");                               // "Song.of_.Kuan…" → "Kuan…"
   return t ? t.charAt(0).toUpperCase() + t.slice(1) : n;
 };
 const leadNum = n => { const m = n.match(/^(\d{1,3})(?!\d)/); return m ? +m[1] : null; };
@@ -427,7 +438,7 @@ const IS_IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform
 // ================= estado =================
 let library = load("library", null);           // {collections:[...], at, repo}
 const libKey = () => [cfg.repo, ...cfg.musicRepos].join("|");
-const LIB_FMT = 4;
+const LIB_FMT = 5;
 if (library && (library.repo !== libKey() || library.fmt !== LIB_FMT)) library = null;   // cambiaron los repositorios en config.js
 let progress = load("progress", {});            // id -> {t, d, done, at}
 let durs = load("durs", {});                    // id -> duración en segundos
@@ -783,7 +794,7 @@ function trackRow(t, i, showCol) {
   return `<li class="tr${playing ? " playing" : ""}" data-id="${t.id}">
     <span class="n">${playing ? "♪" : i + 1}</span>
     <div class="m"><div class="t">${esc(t.name)}</div>
-      <div class="s">${t.music && hymnNum(t) ? `<span class="no">Nº ${hymnNum(t)}</span>` : ""}${showCol && c ? `<span>${esc(colLabel(c))}</span>` : ""}${trackMeta(t)}</div></div>${acts}
+      <div class="s">${t.music && hymnNum(t) ? `<span class="no">Nº ${hymnNum(t)}</span>` : ""}${showCol && c ? `<span class="ell">${esc(colLabel(c))}</span>` : ""}${trackMeta(t)}</div></div>${acts}
   </li>`;
 }
 // Arrastrar canciones dentro de una playlist (mantén presionada la manija ≡ y muévela)
@@ -1781,6 +1792,7 @@ addEventListener("hashchange", () => {
   if (/^#\/importar=/.test(location.hash)) importFromHash();
   const b = baseHash(); if (b === lastBase && !/^#\/importar=/.test(location.hash)) return;   // solo se abrió/cerró una capa
   lastBase = b; route(); scrollTo(0, 0);
+  view.classList.remove("enter"); void view.offsetWidth; view.classList.add("enter");
 });
 $("btnRefresh").onclick = async () => {
   const before = library;
