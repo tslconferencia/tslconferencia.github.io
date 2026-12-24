@@ -303,6 +303,8 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
       <button class="iconbtn" id="bNext" aria-label="Siguiente"><svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button>
     </div>
     <div class="extras">
+      <button class="pill" id="bShuf" aria-label="Aleatorio"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg><span>Aleatorio</span></button>
+      <button class="pill" id="bRep" aria-label="Repetir"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg><span id="repTxt">Repetir</span></button>
       <button class="pill" id="bSpeed">1x</button>
       <button class="pill" id="bSleep"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg><span id="sleepTxt">Temporizador</span></button>
       <button class="pill" id="bDone">✓ Escuchada</button>
@@ -774,6 +776,9 @@ function renderHome() {
     .map(([id]) => trackById(id));
   let html = "";
   // en celulares Android (fuera de la app): invitación a instalar la app que sigue sonando aunque se cierre
+  // dentro de una app vieja: aviso para actualizarla (se abre en Chrome y se instala encima, sin perder nada)
+  if (NAT && natV() < APP_LATEST)
+    html += `<div class="apk"><a href="https://github.com/${cfg.repo}/raw/HEAD/conferencias.apk">⬆️ <b>Hay una versión nueva de la app</b><small>Toca aquí, descárgala e instálala encima. No se borra nada.</small></a></div>`;
   if (!NAT && /Android/i.test(navigator.userAgent) && !load("apkHide", false))
     html += `<div class="apk"><a href="conferencias.apk" download>📱 <b>Instalar la app para Android</b><small>Sigue sonando aunque la cierres</small></a><button aria-label="Ocultar" data-apkx>×</button></div>`
       + ((favs.length || lists.length) ? `<div class="apk apk2"><a href="${exportLink()}">♥ <b>Ya la instalé: pasar mis favoritos a la app</b><small>${favs.length} favoritas · ${lists.length} playlist(s)</small></a></div>` : "");
@@ -838,9 +843,16 @@ function renderCollection(id) {
   $("goBack").onclick = () => history.length > 1 ? history.back() : (location.hash = "#/");
   $("playAll").onclick = () => playTrack(c.music ? c.tracks[0] : next, c.tracks);
   if ($("shuffle")) $("shuffle").onclick = () => {
-    const q = c.tracks.slice();
-    for (let i = q.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [q[i], q[j]] = [q[j], q[i]]; }
-    playTrack(q[0], q);
+    const here = current && c.tracks.some(t => t.id === current.id);
+    if (here && !audio.paused) {                      // ya está sonando esta lista: sigue la misma canción
+      if (queue.map(t => t.id).sort().join() !== c.tracks.map(t => t.id).sort().join()) { queue = c.tracks.slice(); qi = queue.findIndex(t => t.id === current.id); }
+      if (prefs.shuffle) { prefs.shuffle = false; }   // vuelve a mezclar
+      setShuffle(true);
+      return;
+    }
+    prefs.shuffle = true; save("prefs", prefs);
+    const t = c.tracks[Math.floor(Math.random() * c.tracks.length)];
+    playTrack(t, c.tracks); syncModes(); toast("Aleatorio activado 🔀");
   };
   bindRows(c.tracks, c.virt === "pl" ? c.list : null);
   bindListEdit(c); bindDl(c);
@@ -923,7 +935,8 @@ const rate = () => (current && current.music ? 1 : prefs.speed);  // la música 
 
 function playTrack(t, list) {
   if (!navigator.onLine && !isDl(t)) { toast("Sin internet: esta no está descargada. Toca una con ✓ Descargada.", 4500); return; }
-  queue = list.slice(); qi = queue.findIndex(x => x.id === t.id);
+  queue = list.slice(); qi = queue.findIndex(x => x.id === t.id); origQueue = null;
+  if (prefs.shuffle && t.music && queue.length > 1) { origQueue = queue.slice(); queue = [t, ...shuffled(queue.filter(x => x.id !== t.id))]; qi = 0; }
   loadTrack(t, true);
 }
 function loadTrack(t, autoplay) {
@@ -936,6 +949,7 @@ function loadTrack(t, autoplay) {
     audio.s = Object.assign({}, audio.s, { id: t.id, pos: pendingSeek || 0, dur: NaN, pwr: !!autoplay });
     audio.expect = { id: t.id, until: Date.now() + 4000 };
     NAT.setQueue(JSON.stringify({ items: list.map(natItem), index: at, pos: pendingSeek || 0, play: !!autoplay, rate: rate() }));
+    if (natV() >= 2) NAT.setRepeat(t.music ? prefs.repeat : "off");
     pendingSeek = 0; autoplay = false;
   } else {
     audio.src = srcOf(t);
@@ -957,8 +971,44 @@ function skip(sec) { if (!current) return; audio.currentTime = Math.max(0, Math.
 function next() {
   let k = qi + 1;
   if (!navigator.onLine) while (k < queue.length && !isDl(queue[k])) k++;   // sin internet: solo las descargadas
+  if (k >= queue.length && current && current.music && prefs.repeat !== "off" && queue.length) {
+    k = 0; if (!navigator.onLine) while (k < queue.length && !isDl(queue[k])) k++;
+  }
   if (k < queue.length) { qi = k; loadTrack(queue[qi], true); } else toast(navigator.onLine ? "Fin de la lista" : "No hay más canciones descargadas en esta lista");
 }
+// ===== Aleatorio y Repetir (como Spotify): la canción que suena NO se corta =====
+if (!prefs.repeat) prefs.repeat = "all";          // al acabar la lista vuelve a empezar
+let origQueue = null;
+const APP_LATEST = 2;   // versión más nueva de la app de Android
+const shuffled = a => { const q = a.slice(); for (let i = q.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [q[i], q[j]] = [q[j], q[i]]; } return q; };
+function natV() { try { return NAT ? +NAT.version() : 0; } catch { return 1; } }
+function syncNativeQueue() {   // el teléfono recibe el nuevo orden sin interrumpir lo que suena
+  if (!NAT || !current) return;
+  if (natV() >= 2) NAT.updateQueue(JSON.stringify({ items: queue.map(natItem), index: qi }));
+  else NAT.setQueue(JSON.stringify({ items: queue.map(natItem), index: qi, pos: audio.currentTime, play: !audio.paused, rate: rate() }));
+}
+function setShuffle(on, quiet) {
+  prefs.shuffle = !!on; save("prefs", prefs);
+  if (current && queue.length > 1) {
+    if (on) { origQueue = queue.slice(); queue = [current, ...shuffled(queue.filter(t => t.id !== current.id))]; qi = 0; }
+    else { const base = origQueue && origQueue.some(t => t.id === current.id) ? origQueue : queue; queue = base.slice(); qi = queue.findIndex(t => t.id === current.id); origQueue = null; }
+    prefs.last = { id: current.id, queue: queue.map(x => x.id) }; save("prefs", prefs);
+    syncNativeQueue();
+  }
+  syncModes(); if (!quiet) toast(on ? "Aleatorio activado 🔀" : "Aleatorio desactivado");
+}
+function setRepeat(m) {
+  prefs.repeat = m; save("prefs", prefs);
+  if (NAT && natV() >= 2) NAT.setRepeat(m);
+  syncModes(); toast(m === "all" ? "Repetir la lista 🔁" : m === "one" ? "Repetir esta canción 🔂" : "Sin repetir: se detiene al final");
+}
+function syncModes() {
+  $("bShuf").classList.toggle("on", !!prefs.shuffle);
+  $("bRep").classList.toggle("on", prefs.repeat !== "off");
+  $("repTxt").textContent = prefs.repeat === "one" ? "Repetir 1" : "Repetir";
+}
+$("bShuf").onclick = () => setShuffle(!prefs.shuffle);
+$("bRep").onclick = () => setRepeat(prefs.repeat === "all" ? "one" : prefs.repeat === "one" ? "off" : "all");
 function prevTrack() { if (qi > 0) { qi--; loadTrack(queue[qi], true); } else audio.currentTime = 0; }
 (function swipeCover() {
   const el = $("fullCv"); let x0 = 0, y0 = 0, dx = 0, t0 = 0, pid = null, lock = null, busy = false;
@@ -1029,6 +1079,7 @@ audio.addEventListener("ended", () => {
   }
   if (sleep.mode === "end") { clearSleep(); toast("Temporizador: fin del episodio"); syncPP(); rerenderSoft(); return; }
   if (lyr.open && lyr.mode !== "view") { syncPP(); return; }   // editando la letra: se queda en esta canción
+  if (current.music && prefs.repeat === "one") { audio.currentTime = 0; audio.play().catch(() => recoverStream("repetir")); return; }
   next();
 });
 // ================= reproducción resistente =================
@@ -1137,6 +1188,7 @@ function syncTime() {
 function syncFav() {
   const m = !!(current && current.music);
   $("bFav").classList.toggle("hidden", !m); $("bAdd").classList.toggle("hidden", !m);
+  $("bShuf").classList.toggle("hidden", !m); $("bRep").classList.toggle("hidden", !m); syncModes();
   $("bLyr").classList.toggle("hidden", !m || !(isAdmin() || lyrHas[current.id]));
   if (m && !isAdmin() && lyrHas[current.id] === undefined) {
     const t = current; lyrHas[t.id] = false;
