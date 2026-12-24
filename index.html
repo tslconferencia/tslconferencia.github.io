@@ -127,7 +127,16 @@ h2 small{font-size:.6em;color:var(--ink2);margin-left:6px}
 .tr .s > .ell{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .tr{content-visibility:auto;contain-intrinsic-size:auto 76px}
 main.enter{animation:fadein .24s ease}@keyframes fadein{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
-.tr.playing .t,.tr.playing .n{color:#7a64cf}
+/* la canción que suena: fondo dorado suave, línea dorada a la izquierda y barritas que se mueven */
+.tr.playing{background:linear-gradient(90deg,rgba(236,206,120,.30),rgba(236,206,120,.06) 70%,transparent);box-shadow:inset 3px 0 0 #d4ad52;border-radius:12px;border-bottom-color:transparent}
+.tr.playing .t{color:#6e5214;font-weight:500}
+.tr .eq{display:none;align-items:flex-end;justify-content:flex-end;gap:2px;height:14px}
+.tr.playing .n b{display:none}.tr.playing .eq{display:inline-flex}
+.tr .eq i{width:3px;height:100%;border-radius:2px;background:#c99a2e;transform-origin:bottom;animation:eq 1s ease-in-out infinite}
+.tr .eq i:nth-child(2){animation-delay:-.4s}.tr .eq i:nth-child(3){animation-delay:-.7s}
+@keyframes eq{0%,100%{transform:scaleY(.3)}50%{transform:scaleY(1)}}
+body.paused .tr .eq i{animation-play-state:paused}
+.tr .n b{font-weight:400}
 .tr .done{color:#5aa58c}
 .tr .bar{width:64px;margin:0}
 
@@ -792,7 +801,7 @@ function trackRow(t, i, showCol) {
   const acts = t.music ? `<button class="rbtn heart${isFav(t.id) ? " on" : ""}" data-act="fav" aria-label="Favorito">${isFav(t.id) ? HEART : HEART_O}</button>
     <button class="rbtn" data-act="more" aria-label="Agregar a playlist"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>` : "";
   return `<li class="tr${playing ? " playing" : ""}" data-id="${t.id}">
-    <span class="n">${playing ? "♪" : i + 1}</span>
+    <span class="n"><b>${i + 1}</b><span class="eq" aria-label="Sonando"><i></i><i></i><i></i></span></span>
     <div class="m"><div class="t">${esc(t.name)}</div>
       <div class="s">${t.music && hymnNum(t) ? `<span class="no">Nº ${hymnNum(t)}</span>` : ""}${showCol && c ? `<span class="ell">${esc(colLabel(c))}</span>` : ""}${trackMeta(t)}</div></div>${acts}
   </li>`;
@@ -1292,8 +1301,13 @@ function updateNowPlaying() {
     navigator.mediaSession.metadata = new MediaMetadata({ title: current.name, artist: c ? colLabel(c) : "", album: cfg.title, artwork: art });
   }
 }
+function markPlaying() {
+  document.querySelectorAll(".tr.playing").forEach(r => { if (!current || r.dataset.id !== current.id) r.classList.remove("playing"); });
+  if (current) document.querySelectorAll(`.tr[data-id="${current.id}"]`).forEach(r => r.classList.add("playing"));
+}
 function syncPP() {
   const playing = !audio.paused;
+  document.body.classList.toggle("paused", !playing); markPlaying();
   $("miniPP").innerHTML = playing ? ICON_PAUSE : ICON_PLAY;
   $("bPP").innerHTML = playing ? ICON_PAUSE_BIG : ICON_PLAY_BIG;
 }
