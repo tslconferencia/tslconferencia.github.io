@@ -64,7 +64,16 @@ h2{font-size:22px;margin:30px 0 14px;color:var(--ink)}
 /* ---------- portadas ---------- */
 .cv{position:relative;display:grid;place-items:center;overflow:hidden;flex-shrink:0;font-family:var(--serif);color:rgba(44,47,91,.55)}
 .cv img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .45s ease}
-.cv img.ok{opacity:1}.cv img.now{transition:none}
+.cv img.ok{opacity:1}
+.lyrhit{margin:2px 0 1px;font:italic 13.5px/1.35 "Marcellus",Georgia,serif;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+h2 small{font-size:.6em;color:var(--ink2);margin-left:6px}
+.marks{width:100%;max-width:440px;margin:6px auto 4px;padding:10px 12px;border-radius:18px;background:rgba(255,255,255,.6);border:1px solid var(--line)}
+.marks h5{margin:0 0 6px;font:500 12px/1 inherit;letter-spacing:.08em;text-transform:uppercase;color:var(--ink2)}
+.mk{display:flex;align-items:center;gap:6px}.mkgo{flex:1;display:flex;gap:10px;align-items:baseline;text-align:left;background:none;border:0;padding:7px 2px;color:var(--ink);font-size:14px;cursor:pointer}
+.mkgo b{font-variant-numeric:tabular-nums;color:#6b5bc0;font-weight:500;min-width:44px}.mkgo span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mkx{border:0;background:none;color:var(--ink2);font-size:20px;padding:0 6px;cursor:pointer}
+.grip{align-self:center;padding:8px 6px 8px 10px;font-size:20px;color:var(--ink2);cursor:grab;touch-action:none;user-select:none}
+.tr.dragging{position:relative;z-index:5;background:#fff;box-shadow:0 10px 30px rgba(90,80,160,.18);border-radius:14px;transition:none}.cv img.now{transition:none}
 #fullCv{touch-action:pan-y;cursor:grab;user-select:none;-webkit-user-select:none;will-change:transform}#fullCv img{pointer-events:none;-webkit-user-drag:none}
 
 /* ---------- colecciones ---------- */
@@ -302,9 +311,11 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
       <button class="iconbtn" id="bFwd" aria-label="Adelantar 30 segundos"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v5h-5"/></svg><span>30</span></button>
       <button class="iconbtn" id="bNext" aria-label="Siguiente"><svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button>
     </div>
+    <div class="marks hidden" id="marks"></div>
     <div class="extras">
       <button class="pill" id="bShuf" aria-label="Aleatorio"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg><span>Aleatorio</span></button>
       <button class="pill" id="bRep" aria-label="Repetir"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg><span id="repTxt">Repetir</span></button>
+      <button class="pill" id="bMark"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M6 3h12v18l-6-4-6 4z"/></svg>Marcar</button>
       <button class="pill" id="bSpeed">1x</button>
       <button class="pill" id="bSleep"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg><span id="sleepTxt">Temporizador</span></button>
       <button class="pill" id="bDone">✓ Escuchada</button>
@@ -746,6 +757,33 @@ function trackRow(t, i, showCol) {
       <div class="s">${showCol && c ? `<span>${esc(colLabel(c))}</span>` : ""}${trackMeta(t)}</div></div>${acts}
   </li>`;
 }
+// Arrastrar canciones dentro de una playlist (mantén presionada la manija ≡ y muévela)
+function enableReorder(l) {
+  const ul = view.querySelector("ul.tracks"); if (!ul) return;
+  ul.querySelectorAll(".tr").forEach(li => li.insertAdjacentHTML("beforeend", `<span class="grip" aria-label="Mover">≡</span>`));
+  ul.addEventListener("pointerdown", e => {
+    const g = e.target.closest(".grip"); if (!g) return;
+    e.preventDefault(); e.stopPropagation();
+    const li = g.closest(".tr"), pid = e.pointerId, y0 = e.clientY, h = li.offsetHeight;
+    let moved = 0; li.classList.add("dragging");   // (los eventos se escuchan en la ventana: mover la fila en la lista suelta la "captura")
+    const mv = ev => {
+      if (ev.pointerId !== pid) return;
+      let dy = ev.clientY - y0 - moved * h;
+      const sib = dy > h / 2 ? li.nextElementSibling : dy < -h / 2 ? li.previousElementSibling : null;
+      if (sib && sib.classList.contains("tr")) { dy > 0 ? sib.after(li) : sib.before(li); moved += dy > 0 ? 1 : -1; dy = ev.clientY - y0 - moved * h; }
+      li.style.transform = `translateY(${dy}px)`;
+    };
+    const up = ev => {
+      if (ev.pointerId !== pid) return;
+      removeEventListener("pointermove", mv); removeEventListener("pointerup", up); removeEventListener("pointercancel", up);
+      li.classList.remove("dragging"); li.style.transform = "";
+      const order = [...ul.querySelectorAll(".tr")].map(x => x.dataset.id);
+      if (order.join() !== l.tracks.join()) { l.tracks = order; save("lists", lists); rerenderSoft(); toast("Orden guardado"); }
+    };
+    addEventListener("pointermove", mv); addEventListener("pointerup", up); addEventListener("pointercancel", up);
+  });
+  ul.addEventListener("click", e => { if (e.target.closest(".grip")) e.stopPropagation(); }, true);
+}
 function trackMenu(t, inList) {
   const opts = [];
   if (inList) opts.push({ label: `Quitar de “${inList.name}”`, fn: () => { inList.tracks = inList.tracks.filter(x => x !== t.id); save("lists", lists); rerenderSoft(); toast("Quitada de la playlist"); } });
@@ -855,6 +893,7 @@ function renderCollection(id) {
     playTrack(t, c.tracks); syncModes(); toast("Aleatorio activado 🔀");
   };
   bindRows(c.tracks, c.virt === "pl" ? c.list : null);
+  if (c.virt === "pl" && c.tracks.length > 1) enableReorder(c.list);
   bindListEdit(c); bindDl(c);
 }
 function bindListEdit(c) {
@@ -870,10 +909,24 @@ function renderSearch(q) {
   const nq = norm(q);
   const all = library.collections.flatMap(c => c.tracks);
   const hits = all.filter(t => norm(t.name).includes(nq) || norm(colLabel(colById(t.col))).includes(nq));
-  view.innerHTML = hits.length
-    ? `<h2>${hits.length} resultado${hits.length > 1 ? "s" : ""}</h2><ul class="tracks">${hits.map((t, i) => trackRow(t, i, true)).join("")}</ul>`
-    : `<div class="empty">Nada coincide con “${esc(q)}”.</div>`;
-  bindRows(hits);
+  // también busca dentro de las letras del cancionero (desde 4 letras)
+  let lyrHits = [], snip = {};
+  if (nq.length >= 4) {
+    if (!bookIdx) loadBook().then(() => { if (norm($("q").value.trim()) === nq) route(); });
+    else {
+      const nums = new Map(bookIdx.filter(b => b.bnorm.includes(nq)).map(b => [b.n, b]));
+      const seen = new Set(hits.map(t => t.id));
+      lyrHits = all.filter(t => t.music && !seen.has(t.id) && nums.has(bookNum(t))).sort(byNo);
+      lyrHits.forEach(t => { const b = nums.get(bookNum(t)); snip[t.id] = b.lines.find(l => norm(l).includes(nq)) || ""; });
+    }
+  }
+  const list = hits.concat(lyrHits);
+  const row = (t, i) => snip[t.id] ? trackRow(t, i, true).replace(/(<div class="t">[\s\S]*?<\/div>)/, `$1<div class="lyrhit">“${esc(snip[t.id].trim())}”</div>`) : trackRow(t, i, true);
+  view.innerHTML = list.length
+    ? (hits.length ? `<h2>${hits.length} resultado${hits.length > 1 ? "s" : ""}</h2><ul class="tracks">${hits.map(row).join("")}</ul>` : "")
+      + (lyrHits.length ? `<h2>En la letra <small>${lyrHits.length}</small></h2><ul class="tracks">${lyrHits.map((t, i) => row(t, hits.length + i)).join("")}</ul>` : "")
+    : `<div class="empty">Nada coincide con “${esc(q)}”.${nq.length >= 4 && !bookIdx ? " Buscando en las letras…" : ""}</div>`;
+  bindRows(list);
 }
 
 function route() {
@@ -1009,6 +1062,26 @@ function syncModes() {
 }
 $("bShuf").onclick = () => setShuffle(!prefs.shuffle);
 $("bRep").onclick = () => setRepeat(prefs.repeat === "all" ? "one" : prefs.repeat === "one" ? "off" : "all");
+// ===== Marcadores: guardar un minuto importante de una conferencia con una nota =====
+let marks = load("marks", {});
+function renderMarks() {
+  const box = $("marks"); const list = current && !current.music ? (marks[current.id] || []) : [];
+  box.classList.toggle("hidden", !list.length);
+  box.innerHTML = list.length ? `<h5>Marcadores</h5>` + list.map((m, i) => `<div class="mk" data-i="${i}"><button class="mkgo" data-i="${i}"><b>${fmt(m.t)}</b><span>${esc(m.note)}</span></button><button class="mkx" data-x="${i}" aria-label="Borrar">×</button></div>`).join("") : "";
+}
+$("marks").onclick = e => {
+  const list = marks[current && current.id] || [];
+  const x = e.target.closest("[data-x]"); if (x) { const m = list[+x.dataset.x]; sheet(`¿Borrar el marcador ${fmt(m.t)}?`, [{ label: "Sí, borrar", fn: () => { list.splice(+x.dataset.x, 1); save("marks", marks); renderMarks(); } }, { label: "Cancelar", fn: () => {} }]); return; }
+  const g = e.target.closest(".mkgo"); if (g) { audio.currentTime = list[+g.dataset.i].t; if (audio.paused) togglePlay(); toast("Ir a " + fmt(list[+g.dataset.i].t)); }
+};
+$("bMark").onclick = () => {
+  if (!current) return;
+  const t = Math.max(0, Math.floor(audio.currentTime - 3));   // unos segundos antes, para no perder el inicio de la frase
+  askText(`Marcador en ${fmt(t)}`, "Nota (ej.: decreto de la llama violeta)", "", note => {
+    (marks[current.id] = marks[current.id] || []).push({ t, note, at: Date.now() });
+    marks[current.id].sort((a, b) => a.t - b.t); save("marks", marks); renderMarks(); toast("Marcador guardado 🔖");
+  });
+};
 function prevTrack() { if (qi > 0) { qi--; loadTrack(queue[qi], true); } else audio.currentTime = 0; }
 (function swipeCover() {
   const el = $("fullCv"); let x0 = 0, y0 = 0, dx = 0, t0 = 0, pid = null, lock = null, busy = false;
@@ -1202,6 +1275,7 @@ function syncFav() {
 function syncDone() {
   syncFav();
   $("bDone").classList.toggle("hidden", !!(current && current.music));
+  $("bMark").classList.toggle("hidden", !!(current && current.music)); renderMarks();
   $("bSpeed").classList.toggle("hidden", !!(current && current.music));
   const p = current && progress[current.id];
   $("bDone").textContent = p && p.done ? "↺ No escuchada" : "✓ Escuchada";
@@ -1371,8 +1445,29 @@ const lyrBase = t => (t.file || t.name).replace(/\.[^.]+$/, "");
 const lyrMem = {}, lyrHas = {};
 const NOLYR = "[sin letra]";                                     // archivo con esto = "esta canción no lleva letra"
 const noMark = x => (x && x.trim() === NOLYR ? null : x);
+let bookData = null, bookIdx = null;   // cancionero ya cargado (para buscar por letra y por título)
 let bookP = null;   // letras del cancionero (letras/cancionero.json: número → letra), se carga una vez
-const loadBook = () => bookP || (bookP = fetch(`letras/cancionero.json?v=${Math.floor(Date.now() / 3600000)}`).then(r => r.ok ? r.json() : {}).catch(() => (bookP = null, {})));
+const loadBook = () => bookP || (bookP = fetch(`letras/cancionero.json?v=${Math.floor(Date.now() / 3600000)}`).then(r => r.ok ? r.json() : {}).then(j => {
+  bookData = j; bookIdx = Object.entries(j).map(([n, text]) => {
+    const tl = /^\[ti:(.*)\]/.exec(text); const body = text.replace(/^\[ti:.*\]\n?/, "");
+    return { n, title: tl ? tl[1] : "", tnorm: norm((tl ? tl[1] : "").replace(/\//g, " ")).replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim(), lines: body.split("\n"), bnorm: norm(body) };
+  });
+  return j;
+}).catch(() => (bookP = null, {})));
+// Número del cancionero de una canción: el del nombre del archivo, o (si no tiene o no existe) el que coincide por título
+function bookNum(t) {
+  const n = hymnNum(t);
+  if (n && bookData && bookData[n]) return n;
+  if (!bookIdx) return n;
+  let words = norm((t.file || "").replace(/\.[^.]+$/, "").replace(/^song[^_]{0,20}_/i, "").replace(/[._-]+/g, " "))
+    .replace(/[^a-z0-9 ]/g, " ").replace(/\b\d+ of \d+\b|\b\d+x\b/g, " ").replace(/\s+/g, " ").trim().split(" ").filter(Boolean);
+  for (let k = Math.min(words.length, 7); k >= 3; k--) {
+    const pre = words.slice(0, k).join(" ");
+    const hit = bookIdx.filter(b => b.tnorm.startsWith(pre));
+    if (hit.length === 1) return hit[0].n;
+  }
+  return n;
+}
 const hymnNum = t => { const m = /^(?:song|himno)[\s._-]*(\d{1,3}[A-Za-z]?)(?=[\s._-])/i.exec(t.file || ""); return m ? m[1].toUpperCase() : ""; };
 async function loadLyrics(t) {
   const b = lyrBase(t);
@@ -1384,9 +1479,10 @@ async function loadLyrics(t) {
     const r = await fetch(`letras/${encodeURIComponent(b)}.lrc?v=${Math.floor(Date.now() / 30000)}`, { cache: "no-cache" });
     if (r.ok) { const text = await r.text(); lyrMem[b] = { text, at: Date.now() }; return noMark(text); }
     // si no hay letra propia de esta grabación, se usa la del cancionero según el número ("Song.17_…" → himno-17)
-    const num = hymnNum(t);
+    await loadBook();
+    const num = bookNum(t);
     if (num) {
-      const book = await loadBook();
+      const book = bookData || {};
       if (book[num]) { lyrMem[b] = { text: book[num], at: Date.now() }; return book[num]; }
     }
   } catch {}
@@ -1534,8 +1630,8 @@ async function saveLyrics(text) {
 async function deleteLyrics() {
   const t = lyr.track, b = lyrBase(t);
   $("lyrFoot").innerHTML = `<span class="lyr-saving">Eliminando…</span>`;
-  const num = hymnNum(t);
-  if (num && (await loadBook())[num]) {          // letra del cancionero: se tapa con "[sin letra]"
+  await loadBook(); const num = bookNum(t);
+  if (num && bookData[num]) {          // letra del cancionero: se tapa con "[sin letra]"
     try {
       await ghPut(`letras/${b}.lrc`, NOLYR + "\n", `Quitar letra: ${t.name}`);
       save("lyr:" + b, { text: NOLYR, at: Date.now() }); lyrMem[b] = { text: NOLYR, at: Date.now() }; lyrHas[t.id] = false;
