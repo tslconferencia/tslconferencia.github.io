@@ -126,6 +126,7 @@ h2 small{font-size:.6em;color:var(--ink2);margin-left:6px}
 .tr .s > .bar{margin-right:8px}
 .tr .s > .ell{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .tr{content-visibility:auto;contain-intrinsic-size:auto 76px}
+.sorting .tr{content-visibility:visible}.sorting{user-select:none;-webkit-user-select:none}
 main.enter{animation:fadein .24s ease}@keyframes fadein{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 /* la canción que suena: fondo dorado suave, línea dorada a la izquierda y barritas que se mueven */
 .tr.playing{background:linear-gradient(90deg,rgba(236,206,120,.30),rgba(236,206,120,.06) 70%,transparent);box-shadow:inset 3px 0 0 #d4ad52;border-radius:12px;border-bottom-color:transparent}
@@ -458,7 +459,7 @@ let lists = load("lists", []);                  // [{id, name, tracks:[ids], at}
 const isFav = id => favs.includes(id);
 function toggleFav(t) {
   if (isFav(t.id)) { favs = favs.filter(x => x !== t.id); }
-  else { favs.unshift(t.id); }
+  else { favs.push(t.id); }                       // las nuevas van al final (no dañan tu orden)
   save("favs", favs); syncFav(); rerenderSoft();
 }
 const listById = id => lists.find(l => l.id === id);
@@ -478,14 +479,17 @@ const SYNC_BRANCH = "datos", SYNC_PATH = "sync/listas.json";
 let favT = load("favT", null);                     // id → momento (positivo = favorita, negativo = quitada)
 let listDel = load("listDel", {});                 // id de playlist borrada → momento
 let listSnap = {};
-if (!favT) { favT = {}; const n = Date.now(); favs.forEach((id, i) => favT[id] = n - i); localStorage.setItem("favT", JSON.stringify(favT)); }
+if (!favT || !load("favAsc", false)) {   // (una vez) el orden se guarda ahora de arriba hacia abajo
+  favT = favT || {}; const n = Date.now(); favs.forEach((id, i) => favT[id] = n + i);
+  localStorage.setItem("favT", JSON.stringify(favT)); save("favAsc", true);
+}
 const snapLists = () => { listSnap = {}; lists.forEach(l => listSnap[l.id] = JSON.stringify([l.name, l.tracks])); };
 snapLists();
 window.onListsSaved = k => {
   const now = Date.now();
   if (k === "favs") {
     const set = new Set(favs);
-    favs.forEach((id, i) => { if (!(favT[id] > 0)) favT[id] = now - i; });
+    favs.forEach((id, i) => { if (!(favT[id] > 0)) favT[id] = now + i; });
     for (const id in favT) if (favT[id] > 0 && !set.has(id)) favT[id] = -now;
     localStorage.setItem("favT", JSON.stringify(favT));
   } else {
@@ -504,7 +508,7 @@ function mergeSync(r) {
   for (const id in r.listDel || {}) listDel[id] = Math.max(listDel[id] || 0, r.listDel[id]);
   const byId = {}; [...lists, ...(r.lists || [])].forEach(l => { if (!byId[l.id] || (l.at || 0) > (byId[l.id].at || 0)) byId[l.id] = l; });
   lists = Object.values(byId).filter(l => !(listDel[l.id] >= (l.at || 0))).sort((a, b) => (b.created || parseInt(b.id, 36)) - (a.created || parseInt(a.id, 36)));
-  favs = Object.keys(favT).filter(id => favT[id] > 0).sort((a, b) => favT[b] - favT[a]);
+  favs = Object.keys(favT).filter(id => favT[id] > 0).sort((a, b) => favT[a] - favT[b]);   // del más antiguo al más nuevo
   localStorage.setItem("favT", JSON.stringify(favT)); localStorage.setItem("listDel", JSON.stringify(listDel));
   localStorage.setItem("favs", JSON.stringify(favs)); localStorage.setItem("lists", JSON.stringify(lists));
   snapLists();
@@ -803,14 +807,14 @@ function trackRow(t, i, showCol) {
   return `<li class="tr${playing ? " playing" : ""}" data-id="${t.id}">
     <span class="n"><b>${i + 1}</b><span class="eq" aria-label="Sonando"><i></i><i></i><i></i></span></span>
     <div class="m"><div class="t">${esc(t.name)}</div>
-      <div class="s">${t.music && hymnNum(t) ? `<span class="no">Nº ${hymnNum(t)}</span>` : ""}${showCol && c ? `<span class="ell">${esc(colLabel(c))}</span>` : ""}${trackMeta(t)}</div></div>${acts}
+      <div class="s">${t.music && hymnNum(t) ? `<span class="no">Nº ${hymnNum(t)}</span>` : ""}${showCol && c && !t.music ? `<span class="ell">${esc(colLabel(c))}</span>` : ""}${trackMeta(t)}</div></div>${acts}
   </li>`;
 }
 // Arrastrar canciones dentro de una playlist (mantén presionada la manija ≡ y muévela)
 function saveOrder(c, order) {
   if (c.virt === "pl") { c.list.tracks = order; save("lists", lists); }
   else if (c.virt === "fav") {             // el orden de Favoritos viaja también a tus otros aparatos
-    const now = Date.now(); order.forEach((id, i) => { favT[id] = now - i; });
+    const now = Date.now(); order.forEach((id, i) => { favT[id] = now + i; });
     localStorage.setItem("favT", JSON.stringify(favT)); favs = order.slice(); save("favs", favs);
   } else { prefs.orders = prefs.orders || {}; prefs.orders[c.id] = order; save("prefs", prefs); }
 }
@@ -820,24 +824,39 @@ function enableReorder(onSave) {
   ul.addEventListener("pointerdown", e => {
     const g = e.target.closest(".grip"); if (!g) return;
     e.preventDefault(); e.stopPropagation();
-    const li = g.closest(".tr"), pid = e.pointerId, y0 = e.clientY, h = li.offsetHeight;
+    const li = g.closest(".tr"), pid = e.pointerId;
     const startOrder = [...ul.querySelectorAll(".tr")].map(x => x.dataset.id).join();
-    let moved = 0; li.classList.add("dragging");   // (los eventos se escuchan en la ventana: mover la fila en la lista suelta la "captura")
-    const mv = ev => {
-      if (ev.pointerId !== pid) return;
-      let dy = ev.clientY - y0 - moved * h;
-      const sib = dy > h / 2 ? li.nextElementSibling : dy < -h / 2 ? li.previousElementSibling : null;
-      if (sib && sib.classList.contains("tr")) { dy > 0 ? sib.after(li) : sib.before(li); moved += dy > 0 ? 1 : -1; dy = ev.clientY - y0 - moved * h; }
-      li.style.transform = `translateY(${dy}px)`;
+    const grab = e.clientY - li.getBoundingClientRect().top;
+    let py = e.clientY, raf = 0, alive = true;
+    li.classList.add("dragging"); ul.classList.add("sorting");
+    const place = () => {   // la fila va donde está el dedo; las demás se acomodan
+      const mid = py - grab + li.offsetHeight / 2;
+      let before = null;
+      for (const r of ul.children) { if (r === li || !r.classList.contains("tr")) continue; const b = r.getBoundingClientRect(); if (mid < b.top + b.height / 2) { before = r; break; } }
+      if (before) { if (li.nextElementSibling !== before) ul.insertBefore(li, before); }
+      else if (ul.lastElementChild !== li) ul.appendChild(li);
+      li.style.transform = "none";
+      const nat = li.getBoundingClientRect().top;
+      li.style.transform = `translateY(${py - grab - nat}px)`;
     };
+    const loop = () => {    // cerca del borde de arriba o de abajo, la pantalla se desplaza sola
+      if (!alive) return;
+      const top = 110, bottom = innerHeight - 150;
+      const v = py < top ? -Math.min(22, (top - py) / 3 + 4) : py > bottom ? Math.min(22, (py - bottom) / 3 + 4) : 0;
+      if (v) { scrollBy(0, v); place(); }
+      raf = requestAnimationFrame(loop);
+    };
+    const mv = ev => { if (ev.pointerId !== pid) return; ev.preventDefault(); py = ev.clientY; place(); };
     const up = ev => {
       if (ev.pointerId !== pid) return;
+      alive = false; cancelAnimationFrame(raf);
       removeEventListener("pointermove", mv); removeEventListener("pointerup", up); removeEventListener("pointercancel", up);
-      li.classList.remove("dragging"); li.style.transform = "";
+      li.classList.remove("dragging"); ul.classList.remove("sorting"); li.style.transform = "";
       const order = [...ul.querySelectorAll(".tr")].map(x => x.dataset.id);
       if (order.join() !== startOrder) { onSave(order); rerenderSoft(); }
     };
-    addEventListener("pointermove", mv); addEventListener("pointerup", up); addEventListener("pointercancel", up);
+    addEventListener("pointermove", mv, { passive: false }); addEventListener("pointerup", up); addEventListener("pointercancel", up);
+    raf = requestAnimationFrame(loop);
   });
   ul.addEventListener("click", e => { if (e.target.closest(".grip")) e.stopPropagation(); }, true);
 }
