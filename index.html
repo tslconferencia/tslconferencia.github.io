@@ -55,6 +55,9 @@ header h1{flex:1;font-size:26px;line-height:1.1;color:var(--ink);white-space:now
 .search{position:relative;margin:4px 0 6px;padding:0 var(--gut)}
 .search input{width:100%;height:46px;background:rgba(255,255,255,.75);border:1px solid var(--line);border-radius:23px;padding:0 18px 0 46px;font-size:16px;outline:none;transition:border-color .2s,box-shadow .2s}
 .search input::placeholder{color:var(--ink3)}
+.search input::-webkit-search-cancel-button{display:none}
+.qx{position:absolute;right:calc(var(--gut) + 6px);top:50%;transform:translateY(-50%);width:36px;height:36px;border-radius:50%;font-size:22px;line-height:1;color:var(--ink2);display:grid;place-items:center}
+.qx:active{background:rgba(157,139,224,.12)}
 .search input:focus{border-color:#d6cff3;box-shadow:0 0 0 4px rgba(157,139,224,.12)}
 .search svg{position:absolute;left:calc(var(--gut) + 17px);top:50%;transform:translateY(-50%);color:var(--ink3)}
 
@@ -314,7 +317,8 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 </header>
 <div class="search" id="searchBox">
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
-  <input id="q" type="search" placeholder="Buscar…" autocomplete="off">
+  <input id="q" type="search" placeholder="Buscar…" autocomplete="off" enterkeyhint="search">
+  <button class="qx hidden" id="qx" aria-label="Cerrar búsqueda">×</button>
 </div>
 
 <main id="view"></main>
@@ -1391,7 +1395,8 @@ addEventListener("popstate", () => {
   if (ignorePop) { ignorePop = false; const w = popWait; popWait = []; w.forEach(f => f()); return; }
   if (sheetStack.length) { sheetStack.pop().remove(); return; }
   if (lyr.open) { closeLyrics(true); return; }
-  $("full").classList.remove("open"); $("full").setAttribute("aria-hidden", "true");
+  if ($("full").classList.contains("open")) { $("full").classList.remove("open"); $("full").setAttribute("aria-hidden", "true"); return; }
+  if (searching) { searching = false; $("q").value = ""; $("q").blur(); $("qx").classList.add("hidden"); route(); scrollTo(0, 0); }   // Atrás en la búsqueda: vuelve al Inicio
 });
 
 const seek = $("seek");
@@ -1819,7 +1824,17 @@ addEventListener("keydown", e => {
 });
 
 // búsqueda y rutas
-let qT; $("q").addEventListener("input", () => { clearTimeout(qT); qT = setTimeout(route, 150); });
+let qT, searching = false;
+function syncSearchLayer() {
+  const has = !!$("q").value.trim();
+  $("qx").classList.toggle("hidden", !$("q").value);
+  if (has && !searching) { searching = true; layerPush({ search: 1 }, "b"); }
+  else if (!has && searching) { searching = false; if (history.state && history.state.search) { ignorePop = true; history.back(); } }
+}
+function closeSearch() { $("q").value = ""; $("q").blur(); syncSearchLayer(); route(); scrollTo(0, 0); }
+$("q").addEventListener("input", () => { syncSearchLayer(); clearTimeout(qT); qT = setTimeout(route, 150); });
+$("q").addEventListener("keydown", e => { if (e.key === "Enter") $("q").blur(); });   // "Buscar" en el teclado: lo esconde
+$("qx").onclick = closeSearch;
 let lastBase = baseHash();
 addEventListener("hashchange", () => {
   if (/^#\/importar=/.test(location.hash)) importFromHash();
